@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="ブラウザで動く X68000 エミュレータ / An X68000 emulator that runs in your browser">
+<meta name="theme-color" content="#16171a">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<title>x68k-rs</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<noscript>JavaScript を有効にしてください。 / Please enable JavaScript.</noscript>
+<header>
+  <h1>x68k-rs</h1>
+  <button id="open-library" hidden data-t>ゲーム一覧</button>
+  <span id="roms" hidden>
+    <label class="file" id="l-ipl">IPL ROM<input type="file" id="ipl"></label>
+    <label class="file" id="l-cgrom">CGROM<input type="file" id="cgrom"></label>
+  </span>
+  <span class="drive">
+    <label class="file" id="l-disk0">ドライブ 0<input type="file" id="disk0" multiple accept=".xdf,.XDF,.hdm,.HDM,.2hd,.2HD,.dim,.DIM,.d88,.D88,.d68,.D68,.88d,.88D,.zip,.ZIP,.lzh,.LZH,.lha,.LHA"></label>
+    <button id="eject0" disabled aria-label="ドライブ 0 のディスクを取り出す" data-t>取出</button>
+  </span>
+  <span class="drive">
+    <label class="file" id="l-disk1">ドライブ 1<input type="file" id="disk1" accept=".xdf,.XDF,.hdm,.HDM,.2hd,.2HD,.dim,.DIM,.d88,.D88,.d68,.D68,.88d,.88D,.zip,.ZIP,.lzh,.LZH,.lha,.LHA"></label>
+    <button id="eject1" disabled aria-label="ドライブ 1 のディスクを取り出す" data-t>取出</button>
+  </span>
+  <button id="start" disabled data-t>起動</button>
+  <button id="reset" disabled data-t>リセット</button>
+  <button id="fast" disabled aria-pressed="false" data-t>早送り</button>
+  <span id="status" role="status">読み込み中…</span>
+</header>
+<main id="stage">
+  <canvas id="screen" width="768" height="512" tabindex="0" aria-label="X68000 の画面" data-t></canvas>
+  <section id="setup" hidden><div id="setup-body"></div></section>
+  <section id="library" hidden aria-label="ゲーム一覧" data-t>
+    <div class="library-head">
+      <h2 data-t>ゲーム一覧</h2>
+      <button id="close-library" data-t>閉じる</button>
+    </div>
+    <p class="note" id="library-note"></p>
+    <div id="games"></div>
+  </section>
+</main>
+<nav id="dock" aria-label="操作" data-t>
+  <button id="open-states" disabled data-t>ステート</button>
+  <button id="open-disks" disabled data-t>ディスク</button>
+  <button id="open-keys" data-t>キー設定</button>
+  <button id="open-fonts" hidden data-t>フォント</button>
+  <label class="toggle"><input type="checkbox" id="keyjoy"><span data-t>キーをジョイスティックに</span></label>
+  <select id="mouse" aria-label="マウス" title="マウス" data-t>
+    <option value="off" data-t>マウス: オフ</option>
+    <option value="on" data-t>マウス: オン</option>
+    <option value="pad" data-t>マウス: キー・パッドで操作</option>
+  </select>
+  <select id="aspect" aria-label="画面比率" title="画面比率" data-t>
+    <option value="4:3">4:3</option>
+    <option value="native" data-t>元の比率</option>
+    <option value="stretch" data-t>画面に合わせる</option>
+  </select>
+  <button id="fullscreen" data-t>全画面</button>
+  <span class="sound">
+    <button id="mute" aria-pressed="false" data-t>消音</button>
+    <input type="range" id="volume" min="0" max="100" value="100" aria-label="音量" title="音量" data-t>
+  </span>
+  <button id="open-about" data-t>ヘルプ</button>
+  <button id="lang">English</button>
+</nav>
+<footer id="hint"></footer>
+<dialog id="panel" aria-labelledby="panel-title">
+  <div class="panel-head"><h2 id="panel-title"></h2><button id="close-panel" data-t>閉じる</button></div>
+  <div id="panel-body"></div>
+</dialog>
+<script type="module" src="main.js"></script>
+</body>
+</html>

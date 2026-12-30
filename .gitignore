@@ -1,0 +1,17 @@
+/target
+/media
+*.wasm
+.DS_Store
+*.[xX][dD][fF]
+*.[dD][iI][mM]
+*.[dD]88
+*.[hH][dD][sSmMfF]
+*.[dD][aA][tT]
+*.2[hH][dD]
+/dist
+*.[dD]68
+*.88[dD]
+*.[lL][zZ][hH]
+*.[zZ][iI][pP]
+*.x68state
+*.[tT][mM][pP]

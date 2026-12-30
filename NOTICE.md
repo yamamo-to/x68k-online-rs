@@ -1,0 +1,59 @@
+# 出典とライセンス / Credits and licenses
+
+x68k-rs の利用条件は [LICENSE](LICENSE) にあります。非商用に限り、無償で利用・改変・再配布できます。
+The terms for x68k-rs are in [LICENSE](LICENSE). It may be used, modified and redistributed free of charge for non-commercial purposes only.
+
+## エミュレータ本体 / Emulator core
+
+`core/` は 2026 年に [libretro/px68k-libretro](https://github.com/libretro/px68k-libretro)（コミット `45dfd4005434d1199b01fb74a5371ec9bc513164`）の C/C++ のコードを Rust に移植したものです。各ファイルの先頭に移植元を記しています。
+`core/` was ported in 2026 from the C/C++ code of libretro/px68k-libretro (commit `45dfd4005434d1199b01fb74a5371ec9bc513164`) to Rust. Each file names its origin at the top.
+
+- **WinX68k（けろぴー / Keropi）** (c) 2000,01 Kenjo（けんじょ） — http://retropc.net/kenjo/
+  商用利用をしない限り改変が自由とされています。原文は [licenses/kero_src.txt](licenses/kero_src.txt)（Shift_JIS）です。
+  Modification is free as long as there is no commercial use. The original terms are in licenses/kero_src.txt (Japanese, Shift_JIS).
+- **xkeropi** Copyright (c) 2003,2008 NONAKA Kimihiro
+  `keyboard.c`、`windraw.c`、`dswin.c` に由来する部分には BSD ライセンスが適用されます。
+  Parts derived from keyboard.c, windraw.c and dswin.c are under the BSD license: [licenses/xkeropi-bsd.txt](licenses/xkeropi-bsd.txt)
+- **PX68K** by hissorii — https://github.com/hissorii/px68k
+- **px68k-libretro** by the libretro contributors — https://github.com/libretro/px68k-libretro
+
+px68k-libretro には GPL-2.0 の文書が付属していますが、GPL の表記があるのは CPU コア（c68k、cyclone）とステート保存の補助コードで、x68k-rs はこれらを移植していません。WinX68k と fmgen の非商用の条件に従い、x68k-rs は独自の利用条件で配布します。
+px68k-libretro ships a GPL-2.0 text, but GPL notices appear only on its CPU cores (c68k, cyclone) and save-state helper, none of which x68k-rs ports. Following the non-commercial terms of WinX68k and fmgen, x68k-rs is distributed under its own terms.
+
+## FM 音源 / FM synthesis
+
+FM Sound Generator with OPN/OPM interface (fmgen)
+Copyright (C) by cisc 1998, 2003
+
+原文の利用条件（無改変、EUC-JP）/ Original terms, unmodified (EUC-JP): [licenses/fmgen-readme.txt](licenses/fmgen-readme.txt)
+
+改変内容 / Changes made in 2026:
+
+- `fmgen.cpp`、`opm.cpp`、`fmtimer.cpp` を C++ から Rust に移植しました（`core/src/fm.rs`、`core/src/sound.rs`）。
+  Translated fmgen.cpp, opm.cpp and fmtimer.cpp from C++ to Rust.
+- OPM（YM2151）に関係する部分だけを残し、OPN 系と PSG の部分は省きました。
+  Kept only the OPM (YM2151) parts and dropped the OPN family and PSG.
+- 出力を 44100Hz に固定し、表は起動時に一度だけ作るようにしました。
+  Fixed the output rate at 44100 Hz and build the tables once.
+- 内部状態をステートとして保存・復元できるようにしました。
+  Made the internal state serializable for save states.
+- 音を出していない間もエンベロープを進める処理を加えました。
+  Added a path that advances envelopes while output is muted.
+
+## Rust ライブラリ / Rust libraries
+
+ビルドしたコアには次のライブラリが含まれます。いずれも MIT ライセンスで利用しています。
+The built core includes these libraries, used under the MIT license: [licenses/rust-crates.txt](licenses/rust-crates.txt)
+
+- [m68k](https://github.com/benletchford/m68k-rs) Copyright (c) 2026 Ben Letchford
+- [bincode](https://github.com/servo/bincode) Copyright (c) 2014 Ty Overby
+- [serde](https://github.com/serde-rs/serde)
+- [serde-big-array](https://github.com/est31/serde-big-array)
+
+## ROM とソフトウェア / ROMs and software
+
+IPL ROM、CGROM、Human68k、ゲームのディスクは含まれていません。利用者が正当に入手したものを使ってください。
+No IPL ROM, CGROM, Human68k or game disks are included. Please use copies you obtained legitimately.
+
+X68000 はシャープ株式会社の商標または製品名です。x68k-rs はシャープ株式会社とは関係ありません。
+X68000 is a trademark or product name of Sharp Corporation. x68k-rs is not affiliated with Sharp Corporation.

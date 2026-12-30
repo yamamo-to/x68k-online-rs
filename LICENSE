@@ -1,0 +1,57 @@
+x68k-rs 利用条件 / x68k-rs Terms of Use
+
+Copyright (c) 2026 yamamo-to and contributors
+（x68k-rs で新たに書かれた部分 / portions newly written for x68k-rs）
+
+x68k-rs は、けんじょ氏の WinX68k（けろぴー）、NONAKA Kimihiro 氏の xkeropi、
+hissorii 氏の PX68K、libretro/px68k-libretro、cisc 氏の fmgen をもとに
+作られています。由来の詳細は NOTICE.md を参照してください。
+x68k-rs is derived from WinX68k (Keropi) by Kenjo, xkeropi by NONAKA
+Kimihiro, PX68K by hissorii, libretro/px68k-libretro and fmgen by cisc.
+See NOTICE.md for details.
+
+------------------------------------------------------------------------
+日本語
+------------------------------------------------------------------------
+
+1. 次の条件を守る限り、x68k-rs を無償で使用、複製、改変、再配布できます。
+
+   (1) 商用目的で使用しないこと。
+   (2) 再配布は無償で行うこと。
+   (3) 再配布するときは、この文書、NOTICE.md、licenses/ の文書を添えること。
+   (4) 改変したものを配布するときは、改変した内容を明記すること。
+
+2. 第三者に由来する部分の著作権は、それぞれの権利者に帰属します。
+   それらの部分には、licenses/ にある元の利用条件も適用されます。
+   この文書と元の利用条件が食い違う場合は、元の利用条件が優先します。
+
+3. 商用目的で利用するには、関係する権利者それぞれの事前の許諾が必要です。
+
+4. x68k-rs は現状のまま提供され、明示か黙示かを問わず、いかなる保証も
+   ありません。作者および権利者は、x68k-rs の利用に関連して生じた
+   いかなる損害についても責任を負いません。
+
+------------------------------------------------------------------------
+English
+------------------------------------------------------------------------
+
+1. You may use, copy, modify and redistribute x68k-rs free of charge,
+   provided that:
+
+   (1) you do not use it for commercial purposes;
+   (2) any redistribution is free of charge;
+   (3) redistributions include this document, NOTICE.md and the
+       documents in licenses/;
+   (4) modified versions that you distribute state what was changed.
+
+2. Portions derived from third-party work remain the copyright of their
+   respective owners and are also subject to their original terms in
+   licenses/. If those terms conflict with this document, the original
+   terms prevail.
+
+3. Commercial use requires prior permission from each of the relevant
+   copyright holders.
+
+4. x68k-rs is provided "as is", without warranty of any kind, express or
+   implied. In no event shall the authors or copyright holders be liable
+   for any damages arising in connection with the use of x68k-rs.

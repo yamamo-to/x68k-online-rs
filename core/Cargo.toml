@@ -1,0 +1,12 @@
+[package]
+name = "x68k-core"
+version = "0.1.0"
+edition = "2024"
+license-file = "../LICENSE"
+rust-version = "1.93"
+publish = false
+
+[dependencies]
+m68k = { version = "0.20", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+bincode = "1.3"

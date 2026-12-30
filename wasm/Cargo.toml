@@ -1,0 +1,13 @@
+[package]
+name = "x68k-wasm"
+version = "0.1.0"
+edition = "2024"
+license-file = "../LICENSE"
+rust-version = "1.93"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+x68k-core = { path = "../core" }

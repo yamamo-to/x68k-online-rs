@@ -1,0 +1,511 @@
+//! Memory map and small I/O devices (mem_wrap.c, sysport.c, sram.c, pia.c, scsi.c).
+
+use crate::dmac::Dmac;
+use crate::fdc::Fdc;
+use crate::irq::{AUTOVECTOR, Irq};
+use crate::mfp::Mfp;
+use crate::rtc::Rtc;
+use crate::scc::Scc;
+use crate::sound::{Adpcm, Mixer, Opm};
+use crate::video::Video;
+use m68k::AddressBus;
+use m68k::core::memory::{BusFault, BusFaultKind};
+
+pub const RAM_SIZE: usize = 0xc00000;
+pub const IPL_SIZE: usize = 0x20000;
+pub const CGROM_SIZE: usize = 0xc0000;
+
+const SCSI_EXT: [u8; 0x32] = [
+    0x00, 0xea, 0x00, 0x34, 0x00, 0xea, 0x00, 0x36, 0x00, 0xea, 0x00, 0x4a, 0x48, 0x75, 0x6d, 0x61,
+    0x6e, 0x36, 0x38, 0x6b, 0x4e, 0x75, 0x23, 0xfc, 0x00, 0xea, 0x00, 0x4a, 0x00, 0x00, 0x07, 0xd4,
+    0x74, 0xff, 0x4e, 0x75, 0x53, 0x43, 0x53, 0x49, 0x45, 0x58, 0x13, 0xc1, 0x00, 0xe9, 0xf8, 0x00,
+    0x4e, 0x75,
+];
+const SCSI_INT: [u8; 0x2e] = [
+    0x00, 0xfc, 0x00, 0x14, 0x00, 0xfc, 0x00, 0x16, 0x00, 0x00, 0x00, 0x00, 0x48, 0x75, 0x6d, 0x61,
+    0x6e, 0x36, 0x38, 0x6b, 0x4e, 0x75, 0x23, 0xfc, 0x00, 0xfc, 0x00, 0x2a, 0x00, 0x00, 0x07, 0xd4,
+    0x74, 0xff, 0x4e, 0x75, 0x44, 0x55, 0x4d, 0x4d, 0x59, 0x20, 0x70, 0xff, 0x4e, 0x75,
+];
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct SysPort {
+    contrast: u8,
+    monitor: u8,
+    keyctrl: u8,
+    sram_writable: bool,
+}
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct Midi {
+    high: u8,
+    vector: u8,
+    int_vect: u8,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct Bus {
+    #[serde(skip)]
+    pub ram: Vec<u8>,
+    /// Installed RAM. Accesses above this raise a bus error, as on hardware.
+    ram_end: u32,
+    #[serde(skip)]
+    pub ipl: Vec<u8>,
+    #[serde(skip)]
+    pub font: Vec<u8>,
+    pub sram: Vec<u8>,
+    #[serde(skip)]
+    scsi: Vec<u8>,
+    pub irq: Irq,
+    pub mfp: Mfp,
+    pub rtc: Rtc,
+    pub video: Video,
+    pub dma: Dmac,
+    pub fdc: Fdc,
+    pub scc: Scc,
+    pub opm: Opm,
+    pub adpcm: Adpcm,
+    pub mixer: Mixer,
+    sys: SysPort,
+    midi: Midi,
+    pia_c: u8,
+    /// Pressed joystick bits per port (active high).
+    #[serde(skip)]
+    pub joy: [u8; 2],
+    joy_strobe: [u8; 2],
+    mercury: (u8, u8),
+    /// 1 = read bus error, 2 = write bus error, 3/4 = DMA address error.
+    pub fault: u8,
+    pub icount: i32,
+    pub reset_overlay: bool,
+}
+
+impl Bus {
+    pub fn new(ipl: &[u8], font: &[u8]) -> Self {
+        let mut rom = vec![0; 0x40000];
+        rom[0x20000..].copy_from_slice(ipl);
+        let scsi_model = (0x30600..0x30c00)
+            .step_by(2)
+            .any(|i| rom[i..i + 4] == [0, 0xfc, 0, 0]);
+        if scsi_model {
+            rom[0x2000..0x20000].fill(0xff);
+            rom[..SCSI_INT.len()].copy_from_slice(&SCSI_INT);
+        } else {
+            rom[..0x20000].copy_from_slice(ipl);
+        }
+        let mut scsi = vec![0; 0x2000];
+        scsi[0x20..0x20 + SCSI_EXT.len()].copy_from_slice(&SCSI_EXT);
+        Self {
+            ram: vec![0; RAM_SIZE],
+            ram_end: RAM_SIZE as u32,
+            ipl: rom,
+            font: font.to_vec(),
+            sram: vec![0xff; 0x4000],
+            scsi,
+            irq: Irq::default(),
+            mfp: Mfp::default(),
+            rtc: Rtc::default(),
+            video: Video::default(),
+            dma: Dmac::default(),
+            fdc: Fdc::default(),
+            scc: Scc::default(),
+            opm: Opm::default(),
+            adpcm: Adpcm::default(),
+            mixer: Mixer::default(),
+            sys: SysPort::default(),
+            midi: Midi::default(),
+            pia_c: 0x0b,
+            joy: [0; 2],
+            joy_strobe: [0; 2],
+            mercury: (0, 0),
+            fault: 0,
+            icount: 0,
+            reset_overlay: false,
+        }
+    }
+
+    /// Moves the ROMs and host settings into a restored bus.
+    pub(crate) fn adopt(&mut self, mut new: Bus, ram: &[u8]) -> bool {
+        let ok = (0x100000..=RAM_SIZE as u32).contains(&new.ram_end)
+            && ram.len() <= RAM_SIZE
+            && new.sram.len() == self.sram.len()
+            && new.icount.abs_diff(0) < 1 << 28
+            && new.mfp.valid()
+            && new.rtc.valid()
+            && new.dma.valid()
+            && new.fdc.restore()
+            && new.scc.valid()
+            && new.opm.valid()
+            && new.adpcm.valid()
+            && new.mixer.valid()
+            && new.video.restore();
+        if !ok {
+            return false;
+        }
+        new.ram = std::mem::take(&mut self.ram);
+        new.ram[..ram.len()].copy_from_slice(ram);
+        new.ram[ram.len()..].fill(0);
+        new.ipl = std::mem::take(&mut self.ipl);
+        new.font = std::mem::take(&mut self.font);
+        new.scsi = std::mem::take(&mut self.scsi);
+        new.joy = self.joy;
+        new.scc.take_mouse(&mut self.scc);
+        new.mixer.enabled = self.mixer.enabled;
+        *self = new;
+        true
+    }
+
+    pub fn reset(&mut self) {
+        self.opm = Opm::default();
+        self.adpcm = Adpcm::default();
+        self.video.reset();
+        self.dma = Dmac::default();
+        self.mfp.reset();
+        self.fdc.reset();
+        self.irq = Irq::default();
+        self.scc.reset();
+        self.pia_c = 0x0b;
+        self.joy_strobe = [0; 2];
+        self.rtc.reset();
+        self.midi = Midi::default();
+        self.icount = 0;
+        self.fault = 0;
+    }
+
+    fn bus_err(&mut self, kind: u8) -> u8 {
+        self.fault = kind;
+        0
+    }
+
+    #[inline]
+    pub fn rd8(&mut self, adr: u32) -> u8 {
+        let a = adr & 0xffffff;
+        if a < self.ram_end {
+            if self.reset_overlay && a < 8 {
+                return self.ipl[0x30000 + a as usize];
+            }
+            return self.ram[a as usize];
+        }
+        if a < 0xc00000 {
+            return self.bus_err(1);
+        }
+        if a >= 0xfc0000 {
+            return self.ipl[(a & 0x3ffff) as usize];
+        }
+        self.rd_io(a)
+    }
+
+    fn rd_io(&mut self, a: u32) -> u8 {
+        if a < 0xe00000 {
+            return self.video.gvram_read(a);
+        }
+        if a < 0xe80000 {
+            return self.video.tvram_read(a);
+        }
+        if a >= 0xf00000 {
+            return self.font[(a & 0xfffff) as usize];
+        }
+        match (a >> 13) & 0xff {
+            0x40 => self.video.crtc_read(a),
+            0x41 => self.video.vctrl_read(a),
+            0x42 => self.dma.read(a),
+            0x43 | 0x46 | 0x4b | 0x4f => 0,
+            0x44 => {
+                let g = if a == 0xe88001 {
+                    self.video.gpip(self.icount)
+                } else {
+                    0
+                };
+                self.mfp.read(a, g)
+            }
+            0x45 => self.rtc.read(a),
+            0x47 => match a & 0xf {
+                1 => 0xf0 | self.sys.contrast,
+                3 => 0xf0 | self.sys.monitor,
+                7 => 0xf0 | self.sys.keyctrl,
+                _ => 0xff,
+            },
+            0x48 => {
+                if a & 3 == 3 {
+                    self.opm.status()
+                } else {
+                    0
+                }
+            }
+            0x49 => self.adpcm.read(a),
+            0x4a => self.fdc.read(a, &mut self.irq),
+            0x4c => self.scc.read(a),
+            0x4d => match a {
+                0xe9a005 => self.pia_c,
+                0xe9a001 | 0xe9a003 => {
+                    let port = ((a >> 1) & 1) as usize;
+                    if self.joy_strobe[port] == 0xff {
+                        0xff
+                    } else {
+                        !self.joy[port]
+                    }
+                }
+                _ => 0xff,
+            },
+            0x4e => self.irq.ioc_read(a),
+            0x50 => self.scsi[(a & 0x1fff) as usize],
+            0x57 => {
+                if !(0xeafa01..0xeafa10).contains(&a) {
+                    return self.bus_err(1);
+                }
+                match a & 15 {
+                    1 => {
+                        let r = self.midi.vector | self.midi.int_vect;
+                        self.midi.int_vect = 0x10;
+                        r
+                    }
+                    9 if self.midi.high == 5 => 0xc0,
+                    _ => 0,
+                }
+            }
+            0x58..=0x5f => self.video.bg_read(a),
+            0x66 => match a {
+                0xecc0a1 | 0xecc021 => (self.mercury.0 & 0xf0) | 0x0f,
+                0xecc090 | 0xecc010 => {
+                    let r = self.dma.lr_timing << 3;
+                    self.dma.lr_timing ^= 1;
+                    r
+                }
+                0xecc0b1 => self.mercury.1,
+                0xecc100.. => self.bus_err(1),
+                _ => 0,
+            },
+            0x68..=0x6f => self
+                .sram
+                .get((a & 0xffff) as usize)
+                .copied()
+                .unwrap_or(0xff),
+            _ => self.bus_err(1),
+        }
+    }
+
+    #[inline]
+    pub fn wr8(&mut self, adr: u32, v: u8) {
+        let a = adr & 0xffffff;
+        if a < self.ram_end {
+            self.ram[a as usize] = v;
+        } else if a < 0xc00000 {
+            self.bus_err(2);
+        } else {
+            self.wr_io(a, v);
+        }
+    }
+
+    fn wr_io(&mut self, a: u32, v: u8) {
+        if a < 0xe00000 {
+            return self.video.gvram_write(a, v);
+        }
+        if a < 0xe80000 {
+            return self.video.tvram_write(a, v);
+        }
+        match (a >> 13) & 0xff {
+            0x40 => self.video.crtc_write(a, v),
+            0x41 => self.video.vctrl_write(a, v),
+            0x42 => self.dma_write(a, v),
+            0x43 | 0x46 | 0x4b | 0x4f | 0x50 => {}
+            0x44 => self.mfp.write(a, v, &mut self.irq),
+            0x45 => self.rtc.write(a, v),
+            0x47 => match a & 0xf {
+                1 => {
+                    let c = v & 0xf;
+                    if c != self.sys.contrast {
+                        self.sys.contrast = c;
+                        self.video.set_contrast(c);
+                    }
+                }
+                3 => self.sys.monitor = v & 0x0b,
+                7 => self.sys.keyctrl = v & 0x0e,
+                0xd => self.sys.sram_writable = v == 0x31,
+                _ => {}
+            },
+            0x48 => match a & 3 {
+                1 => self.opm.reg = v,
+                3 => {
+                    if self.opm.reg == 0x1b {
+                        self.adpcm.set_clock((v >> 5) & 4);
+                        self.fdc.force_ready = v & 0x40 != 0;
+                    }
+                    self.opm.write(v);
+                }
+                _ => {}
+            },
+            0x49 => self.adpcm.write(a, v),
+            0x4a => self.fdc.write(a, v, &mut self.irq),
+            0x4c => self.scc.write(a, v),
+            0x4d => {
+                let old = self.pia_c;
+                if a == 0xe9a005 {
+                    self.pia_c = v;
+                } else if a == 0xe9a007 && v & 0x80 == 0 {
+                    let m = 1 << ((v >> 1) & 7);
+                    if v & 1 != 0 {
+                        self.pia_c |= m;
+                    } else {
+                        self.pia_c &= !m;
+                    }
+                }
+                for port in 0..2 {
+                    let bit = 0x10 << port;
+                    if (old ^ self.pia_c) & bit != 0 {
+                        self.joy_strobe[port] = if self.pia_c & bit != 0 { 0xff } else { 0 };
+                    }
+                    if a == 0xe9a001 + 2 * port as u32 {
+                        self.joy_strobe[port] = v;
+                    }
+                }
+                if (old ^ self.pia_c) & 0xf != 0 {
+                    self.adpcm.set_pan(self.pia_c & 0xf);
+                }
+            }
+            0x4e => self.irq.ioc_write(a, v),
+            0x57 => {
+                if !(0xeafa01..0xeafa10).contains(&a) {
+                    self.bus_err(1);
+                    return;
+                }
+                match a & 15 {
+                    3 => {
+                        self.midi.high = v & 0xf;
+                        if v & 0x80 != 0 {
+                            self.midi = Midi::default();
+                        }
+                    }
+                    9 if self.midi.high == 0 => self.midi.vector = v & 0xe0,
+                    _ => {}
+                }
+            }
+            0x58..=0x5f => self.video.bg_write(a, v),
+            0x66 => match a {
+                0xecc0a1 | 0xecc021 => self.mercury.0 = v,
+                0xecc0b1 => self.mercury.1 = v,
+                _ => {}
+            },
+            0x68..=0x6f => {
+                if self.sys.sram_writable && a < 0xed4000 {
+                    self.sram[(a & 0xffff) as usize] = v;
+                }
+            }
+            _ => {
+                self.bus_err(2);
+            }
+        }
+    }
+
+    #[inline]
+    fn rd(&mut self, adr: u32, n: u32) -> u32 {
+        let a = adr & 0xffffff;
+        if (8..self.ram_end - 4).contains(&a) {
+            let s = &self.ram[a as usize..a as usize + 4];
+            return u32::from_be_bytes([s[0], s[1], s[2], s[3]]) >> (32 - 8 * n);
+        }
+        (0..n).fold(0, |v, i| (v << 8) | self.rd8(a + i) as u32)
+    }
+
+    #[inline]
+    fn wr(&mut self, adr: u32, n: u32, v: u32) {
+        let a = adr & 0xffffff;
+        if a < self.ram_end - 4 {
+            for i in 0..n {
+                self.ram[(a + i) as usize] = (v >> (8 * (n - 1 - i))) as u8;
+            }
+            return;
+        }
+        self.wr8(a, (v >> (8 * (n - 1))) as u8);
+        for i in 1..n {
+            if self.fault & 7 == 0 {
+                self.wr8(a + i, (v >> (8 * (n - 1 - i))) as u8);
+            }
+        }
+    }
+
+    #[inline]
+    fn check(&mut self, bit: u8, address: u32) -> Result<(), BusFault> {
+        if self.fault & bit != 0 {
+            self.fault = 0;
+            return Err(BusFault {
+                kind: BusFaultKind::BusError,
+                address,
+            });
+        }
+        Ok(())
+    }
+
+    #[inline]
+    fn try_rd(&mut self, a: u32, n: u32) -> Result<u32, BusFault> {
+        self.fault = 0;
+        let v = self.rd(a, n);
+        self.check(1, a)?;
+        Ok(v)
+    }
+
+    #[inline]
+    fn try_wr(&mut self, a: u32, n: u32, v: u32) -> Result<(), BusFault> {
+        self.fault = 0;
+        self.wr(a, n, v);
+        self.check(2, a)
+    }
+
+    pub fn set_ram_size(&mut self, size: u32) {
+        self.ram_end = size.clamp(0x100000, RAM_SIZE as u32);
+        if self.sram[8..12] != size.to_be_bytes() {
+            self.sys.sram_writable = true;
+            self.sram[8..12].copy_from_slice(&size.to_be_bytes());
+        }
+    }
+}
+
+impl AddressBus for Bus {
+    fn read_byte(&mut self, a: u32) -> u8 {
+        self.rd8(a)
+    }
+    fn read_word(&mut self, a: u32) -> u16 {
+        self.rd(a, 2) as u16
+    }
+    fn read_long(&mut self, a: u32) -> u32 {
+        self.rd(a, 4)
+    }
+    fn write_byte(&mut self, a: u32, v: u8) {
+        self.wr(a, 1, v as u32)
+    }
+    fn write_word(&mut self, a: u32, v: u16) {
+        self.wr(a, 2, v as u32)
+    }
+    fn write_long(&mut self, a: u32, v: u32) {
+        self.wr(a, 4, v)
+    }
+    fn try_read_byte(&mut self, a: u32) -> Result<u8, BusFault> {
+        self.try_rd(a, 1).map(|v| v as u8)
+    }
+    fn try_read_word(&mut self, a: u32) -> Result<u16, BusFault> {
+        self.try_rd(a, 2).map(|v| v as u16)
+    }
+    fn try_read_long(&mut self, a: u32) -> Result<u32, BusFault> {
+        // px68k drops bus errors on long reads, but the IPL relies on one
+        // when it probes for a ROM boot device with no disk inserted.
+        self.try_rd(a, 4)
+    }
+    fn try_write_byte(&mut self, a: u32, v: u8) -> Result<(), BusFault> {
+        self.try_wr(a, 1, v as u32)
+    }
+    fn try_write_word(&mut self, a: u32, v: u16) -> Result<(), BusFault> {
+        self.try_wr(a, 2, v as u32)
+    }
+    fn try_write_long(&mut self, a: u32, v: u32) -> Result<(), BusFault> {
+        self.try_wr(a, 4, v)
+    }
+
+    fn interrupt_acknowledge(&mut self, level: u8) -> u32 {
+        self.irq.clear(level);
+        match level {
+            1 => self.irq.ioc_ack(),
+            3 => self.dma.ack(&mut self.irq),
+            5 => self.scc.ack(),
+            6 => self.mfp.ack(&mut self.irq),
+            _ => AUTOVECTOR,
+        }
+    }
+}

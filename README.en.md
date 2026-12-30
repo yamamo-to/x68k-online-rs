@@ -1,0 +1,158 @@
+# x68k-rs
+
+[日本語](README.md) | English
+
+An X68000 emulator that runs in your browser. It is a Rust rewrite of [px68k-libretro](https://github.com/libretro/px68k-libretro), compiled to WebAssembly. The CPU is emulated by the [`m68k`](https://crates.io/crates/m68k) crate.
+
+- Nothing to install. The ROMs and disks you choose stay in your browser and are never uploaded.
+- Supports graphics, sprites, FM synthesis, ADPCM, joysticks and the mouse.
+- Disk writes are saved automatically, and save states are available.
+- The interface is available in English and Japanese.
+
+## Files you need
+
+No ROMs, fonts or disk images are included. On first launch, a guide asks you for these files:
+
+| File | Where to get it |
+| --- | --- |
+| IPL ROM (128 KB) | `X68BIOSE.LZH`, released for free at [X68000 LIBRARY](http://retropc.net/x68000/software/sharp/x68bios/) (Japanese) |
+| CGROM (font, 768 KB) | `CGROM.DAT` dumped from a real machine, or the replacement font `CGROM_XEiJ.DAT` inside the [XEiJ](https://stdkmd.net/xeij/) ZIP |
+| Disk (optional) | `HUMN302I.LZH`, the disk image of [Human68k 3.02](http://retropc.net/x68000/software/sharp/human302/); `SXWN31xI.LZH` for [SX-Window](http://retropc.net/x68000/software/sharp/sxwindow/); or disk images of games you own |
+
+- LZH and ZIP archives work as they are. You can also drop several files onto the page at once.
+- The XEiJ ZIP also contains an IPL ROM, so that single file is enough to start.
+- `HUMAN302.LZH` holds loose files and no disk image. Use `HUMN302I.LZH`.
+- Read the [terms](http://retropc.net/x68000/software/sharp/license.htm) (Japanese) before using the freely released software.
+- ROMs are remembered by your browser. Use **Help** to replace or forget them.
+
+## Supported browsers
+
+Current desktop versions of Chrome, Edge, Firefox and Safari. A keyboard is recommended. Phones can start the emulator and control the mouse by touch, but there is no on-screen keyboard.
+
+## Controls
+
+| Your key | X68000 key |
+| --- | --- |
+| Left Alt / Right Alt (Option on a Mac) | OPT.1 / OPT.2 |
+| End | UNDO |
+| Page Up / Page Down | ROLL UP / ROLL DOWN |
+| F11, Pause | BREAK |
+| F12 | COPY |
+| Muhenkan / Henkan / Kana (Japanese keyboards) | XF1 / XF3 / Kana |
+
+Symbols are sent by the character you type, so both US and JIS layouts work. If keys do not respond, click the screen. XF keys, HELP and others can be assigned under **Controls**.
+
+## Usage
+
+- Supported disk images are XDF (`.xdf`, `.hdm`, `.2hd`), DIM and D88 (`.d88`, `.d68`, `.88d`), plain or inside ZIP and LZH archives. You can drop them onto the page. Choosing several disks for drive 0 fills drives 0 and 1 in name order.
+- **Disks** swaps disks and exports them to files. Anything a game writes is saved in your browser and loaded the next time you open that disk. **Start over** erases those saves.
+- **New blank disk** in the same panel creates a formatted 2HD disk for saving and inserts it into a free drive. These disks are kept per game (shared among disks you open yourself) and survive **Start over**. Remove them with **Delete**.
+- **States** keeps up to five snapshots per game. Snapshots can be exported to and loaded from `.x68state` files. Loading one also restores the disk contents.
+- **Controls** changes the keys and gamepad buttons used for the joystick, and assigns X68000 keys to any key.
+- Up to two gamepads work. By default the bottom and top buttons are button 1, the right and left buttons are button 2, and Start is Enter.
+- **Keys as joystick** turns the arrow keys and Z / X into joystick input.
+- With **Mouse: on**, click the screen to capture the mouse and press Esc to release it. On touch screens, drag to move, tap to click and tap with two fingers to right-click.
+- **Mouse: keys/gamepad** moves the pointer with the joystick controls. Button 1 is left click and button 2 is right click. The mouse mode is remembered per game, and its speed is set under **Controls**.
+- Sound starts when you press **Start**. Use **Mute** and the slider to adjust it.
+- Disk loading is sped up automatically. Transfers run faster, and silent loading is fast-forwarded. The machine keeps its normal pace while music plays or a key is held. If a program misbehaves, turn off **Speed up loading automatically** under **Disks**.
+- **Fast forward** speeds up execution at any time. Sound is off while it is active.
+- Choose the aspect ratio (4:3, native or stretch) or go fullscreen.
+- The language follows your browser. Switch it with the button at the bottom, or add `?lang=en` or `?lang=ja` to the URL.
+- **Help** shows where to get files, the controls, credits and terms of use.
+
+## What is emulated
+
+CPU, memory, interrupts, MFP, RTC, DMA, floppy drives (XDF, DIM, D88), keyboard, two-button joysticks and mouse.
+Text, graphics (16, 256 and 65536 colors), sprites and background layers are composed per scanline, including special priority and translucency.
+FM synthesis (YM2151, 8 channels) and ADPCM (MSM6258) play at 44.1 kHz in stereo, with the same balance as px68k's defaults.
+About 40 disk sets and the hardware tests bundled with XEiJ were compared against px68k, and no differences in behavior were found.
+MIDI, the Mercury Unit and hard disks are not supported. Only the first disk of a multi-disk D88 file is loaded.
+
+Differences from px68k:
+
+- Accesses beyond installed RAM (4 MB) raise a bus error, including long reads. The IPL needs this when it looks for a ROM to boot with no disk inserted.
+- The DC offset is removed from ADPCM output. In px68k some games leave the waveform shifted to one side, which can cause clipping.
+- Large mouse movements are delivered in steps, and short clicks are not lost.
+- With fast loading off, booting takes about 2–4% longer than in px68k. CPU cycles that run past the end of a time slice are counted, so slightly fewer disk transfers happen per frame.
+- Save states include the contents of inserted disks. The format is custom, and older states stop working when the core's internal layout changes.
+
+## Building
+
+You need Rust 1.93 or later and Python 3.
+
+```sh
+rustup target add wasm32-unknown-unknown   # first time only
+./build.sh
+python3 serve.py                           # http://localhost:8068/
+```
+
+### Loading your own ROMs and disks automatically
+
+If `media/` contains `iplrom.dat`, `cgrom.dat` and `disk.xdf`, they are loaded automatically when served by `serve.py`. `media/` is ignored by Git and left out of published builds.
+
+With `media/games.json`, a game list appears at startup. Open the page with `?game=<id>` to start a game directly. Paths are relative to `media/`. `"mouse": "on"` or `"mouse": "pad"` sets the default mouse mode for a game.
+
+```json
+{ "games": [ { "id": "sample", "title": "Sample", "disk": "disks/sample/disk.zip",
+               "cover": "disks/sample/cover.png", "genre": "RPG", "note": "Description" } ] }
+```
+
+List fonts in CGROM format (768 KB) in `media/fonts/fonts.json`:
+
+```json
+{ "fonts": [ { "id": "shinonome", "label": "Shinonome Gothic", "note": "Gothic", "file": "shinonome/cgrom.dat" } ] }
+```
+
+**Font** then lets you switch between them. A change made while running applies to text drawn afterwards.
+
+## Publishing
+
+`./dist.sh [source-url]` assembles a static site in `dist/`. It works from a subdirectory. Serve it over HTTPS for reliable audio.
+
+For GitHub Pages, set Source to "GitHub Actions" under Settings → Pages. Every push to `main` is then tested, built and deployed (`.github/workflows/pages.yml`).
+
+- Private repositories deploy only when the Actions variable `DEPLOY_PAGES` is `true`. The deployed site is then visible to everyone.
+- The build fails if ROMs or disk images are committed.
+
+To use `media/` on a private server, build with `MEDIA=1 ./dist.sh` and put `media/` next to the contents of `dist/`. With something like `HOME_URL=/x68k/`, **Games** returns to that page.
+
+## Tests
+
+```sh
+cargo test
+X68K_FAST_LOAD=1 cargo test --test games   # check the games with fast loading on
+node --test tests/*.test.mjs               # frontend tests (Node.js 20 or later)
+cargo run --release --example boot -- 900 'dir|' out.ppm   # save the screen as an image (| is Enter)
+# Play a two-disk game and save an image (w: frames to wait, k: key, j: joystick, s: save)
+cargo run --release --example play -- a.xdf b.xdf w600 k1d j20:10 w300 s:out
+# Record audio to WAV (a: start, e: end)
+cargo run --release --example play -- a.xdf - w1500 a:out w600 e
+# Mouse input (m: x,y movement per frame, buttons, frames) and disk export (o)
+cargo run --release --example play -- a.xdf b.xdf w3000 m0,0,1,10 m0,0,0,10 m3,-2,0,30 o1:out.xdf
+```
+
+- `core/tests/timing.rs`: frame length, MFP, RTC and OPM timers, vertical sync and raster interrupts, keyboard and DMA speed, joystick, mouse and more. No real ROMs needed.
+- `core/tests/render.rs`: graphics in every color depth, scrolling, sprites, background layers, priority, special priority and translucency.
+- `core/tests/audio.rs`: sample counts, FM pitch, panning, volume, envelopes and agreement with the original fmgen, and ADPCM speed, panning and DC removal.
+- `core/tests/disk.rs`: DIM and D88 loading, D88 error flags and formatting, and export of written disks.
+- `core/tests/loader.rs`: transfer speed of fast loading and when hurrying is allowed.
+- `core/tests/state.rs`: identical execution after loading a state, and rejection of damaged states.
+- `core/tests/boot.rs`: Human68k boot, keyboard input, waiting with no disk, reset, and writes to blank and D88 disks. Skipped unless `media/` has `iplrom.dat`, `cgrom.dat` and a Human68k `disk.xdf`.
+- `core/tests/games.rs`: checks mouse control in SX-Window (`media/disks/sx-window/disk.xdf`) and plays games following the steps in `media/games/*.txt`. Steps cover waiting, key and joystick input, and checks of colors, sound and disk writes. The format is described at the top of the file. Tests are skipped when their files are missing.
+- `tests/`: missing English translations and ZIP and LZH extraction.
+
+## Layout
+
+- `core/`: the emulator. Each module names its original source file at the top.
+- `wasm/`: exports for the browser.
+- `web/`: the frontend. Audio plays through an AudioWorklet, or a ScriptProcessor outside HTTPS and localhost. English strings are in `web/i18n.js`.
+- `tests/`: frontend tests.
+- `licenses/`: terms of the original code and libraries.
+
+## License
+
+x68k-rs may be used, modified and redistributed free of charge for non-commercial purposes only. See [LICENSE](LICENSE).
+
+It is based on WinX68k (Keropi) by Kenjo, xkeropi by NONAKA Kimihiro, PX68K by hissorii, libretro/px68k-libretro and fmgen by cisc (Copyright (C) by cisc 1998, 2003). Credits and changes are listed in [NOTICE.md](NOTICE.md).
+
+X68000 is a trademark or product name of Sharp Corporation. x68k-rs is not affiliated with Sharp Corporation.

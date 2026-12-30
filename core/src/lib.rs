@@ -1,0 +1,369 @@
+//! X68000 emulator core, ported from px68k-libretro in 2026.
+//! Derived from WinX68k (c) 2000,01 Kenjo, xkeropi by NONAKA Kimihiro and
+//! PX68K by hissorii. See LICENSE and NOTICE.md.
+
+pub mod bus;
+pub mod dmac;
+pub mod fdc;
+mod fm;
+pub mod irq;
+mod loader;
+pub mod mfp;
+pub mod rtc;
+pub mod scc;
+pub mod sound;
+mod state;
+pub mod video;
+
+pub use bus::Bus;
+pub use loader::FAST_DISK_BYTES;
+pub use m68k;
+use m68k::{CpuCore, CpuType, CycleBatchControl, CycleBatchExit};
+pub use state::StateError;
+
+/// CPU clocks run between device updates.
+pub const CLOCK_SLICE: i32 = 200;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Error {
+    BadIpl(usize),
+    BadCgrom(usize),
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Error::BadIpl(n) => write!(f, "IPL ROM must be {} bytes (got {n})", bus::IPL_SIZE),
+            Error::BadCgrom(n) => {
+                write!(f, "CGROM must be {} bytes (got {n})", bus::CGROM_SIZE)
+            }
+        }
+    }
+}
+
+pub struct Machine {
+    pub cpu: CpuCore,
+    pub bus: Bus,
+    pub clock_mhz: i32,
+    pub ram_size: u32,
+    pub render: bool,
+    skipping: bool,
+    pub(crate) since_reset: u32,
+    pub(crate) loader: loader::Loader,
+    clk_used: i32,
+    /// Total elapsed time in 10 MHz clocks.
+    pub elapsed: u64,
+    pub frames: u64,
+}
+
+impl Machine {
+    pub fn new(ipl: &[u8], cgrom: &[u8]) -> Result<Self, Error> {
+        if ipl.len() != bus::IPL_SIZE {
+            return Err(Error::BadIpl(ipl.len()));
+        }
+        if cgrom.len() != bus::CGROM_SIZE {
+            return Err(Error::BadCgrom(cgrom.len()));
+        }
+        let mut cpu = CpuCore::new();
+        cpu.set_cpu_type(CpuType::M68000);
+        let mut m = Self {
+            cpu,
+            bus: Bus::new(ipl, cgrom),
+            clock_mhz: 10,
+            ram_size: 4 << 20,
+            render: true,
+            skipping: false,
+            since_reset: 0,
+            loader: Default::default(),
+            clk_used: 0,
+            elapsed: 0,
+            frames: 0,
+        };
+        m.reset();
+        Ok(m)
+    }
+
+    pub fn reset(&mut self) {
+        self.bus.reset();
+        self.bus.reset_overlay = true;
+        self.cpu.reset(&mut self.bus);
+        self.bus.reset_overlay = false;
+        self.cpu.set_irq(0);
+        self.clk_used = 0;
+        self.since_reset = 0;
+        self.loader.boot(self.has_disk());
+    }
+
+    fn has_disk(&self) -> bool {
+        self.bus.fdc.fdd.drives.iter().any(Option::is_some)
+    }
+
+    /// Turns fast loading on or off. While on, disk data moves faster than
+    /// on the hardware and `hurrying` tells when to run ahead. The setting
+    /// is off by default and is not part of save states.
+    pub fn set_fast_load(&mut self, on: bool) {
+        self.loader.set(on);
+    }
+
+    /// Whether the machine is loading from disk in silence, so that the
+    /// host may run frames faster than real time.
+    pub fn hurrying(&self) -> bool {
+        self.loader.hurrying()
+    }
+
+    /// Inserts an XDF, DIM or D88 image. Returns false if the image is unusable.
+    pub fn insert_disk(&mut self, drive: usize, data: &[u8], readonly: bool) -> bool {
+        let ok = self
+            .bus
+            .fdc
+            .fdd
+            .insert(drive, data, readonly, &mut self.bus.irq);
+        if ok && self.since_reset == 0 {
+            self.loader.boot(true);
+        }
+        ok
+    }
+
+    /// Replaces the font ROM. Characters drawn from now on use it.
+    pub fn set_font(&mut self, cgrom: &[u8]) -> Result<(), Error> {
+        if cgrom.len() != bus::CGROM_SIZE {
+            return Err(Error::BadCgrom(cgrom.len()));
+        }
+        self.bus.font.copy_from_slice(cgrom);
+        Ok(())
+    }
+
+    pub fn eject_disk(&mut self, drive: usize) {
+        self.bus.fdc.fdd.eject(drive, &mut self.bus.irq);
+    }
+
+    /// Set the pressed joystick bits: up 1, down 2, left 4, right 8,
+    /// triggers 0x20 and 0x40.
+    pub fn joystick(&mut self, port: usize, bits: u8) {
+        if port < 2 {
+            if bits & !self.bus.joy[port] != 0 {
+                self.loader.input();
+            }
+            self.bus.joy[port] = bits;
+        }
+    }
+
+    /// Moves the mouse by a relative amount. Large moves are spread over
+    /// several packets.
+    pub fn mouse_move(&mut self, dx: i32, dy: i32) {
+        self.bus.scc.mouse_move(dx, dy);
+    }
+
+    /// Set the pressed mouse buttons: left 1, right 2.
+    pub fn mouse_buttons(&mut self, bits: u8) {
+        if bits != 0 {
+            self.loader.input();
+        }
+        self.bus.scc.mouse_buttons(bits);
+    }
+
+    /// Queue an X68000 scan code.
+    pub fn key(&mut self, code: u8, down: bool) {
+        if down {
+            self.loader.input();
+        }
+        self.bus.mfp.send_key(code & 0x7f, down);
+    }
+
+    pub fn set_time(&mut self, local_unix_seconds: i64) {
+        self.bus.rtc.now = local_unix_seconds;
+    }
+
+    /// Duration of one frame in seconds.
+    pub fn frame_seconds(&self) -> f64 {
+        self.bus.video.frame_clocks() as f64 / rtc::CLOCK_HZ as f64
+    }
+
+    pub fn framebuffer(&self) -> (&[u8], usize, usize) {
+        let v = &self.bus.video;
+        (&v.fb, v.fb_width, v.fb_height)
+    }
+
+    /// Turns audio generation on or off. It is off by default.
+    pub fn set_audio(&mut self, on: bool) {
+        self.bus.mixer.enabled = on;
+        self.bus.mixer.buf.clear();
+        self.bus.adpcm.flush();
+    }
+
+    /// Interleaved stereo samples at `sound::SAMPLE_RATE` since the last call.
+    pub fn take_audio(&mut self) -> Vec<i16> {
+        std::mem::take(&mut self.bus.mixer.buf)
+    }
+
+    fn run_cpu(&mut self, budget: i32) -> i32 {
+        let mut used = 0;
+        while used < budget {
+            self.cpu.set_irq(self.bus.irq.level());
+            let r = self.cpu.run_for_cycles_with_boundary_hook(
+                &mut self.bus,
+                budget - used,
+                |cpu, bus, _| {
+                    cpu.set_irq(bus.irq.level());
+                    CycleBatchControl::Continue
+                },
+            );
+            used += r.cycles;
+            let (cpu, bus) = (&mut self.cpu, &mut self.bus);
+            used += match r.exit {
+                CycleBatchExit::BudgetExhausted | CycleBatchExit::BoundaryRequested => {
+                    if r.cycles == 0 && r.instructions == 0 {
+                        return budget;
+                    }
+                    0
+                }
+                CycleBatchExit::Stopped => return used.max(budget),
+                CycleBatchExit::AlineTrap { .. } => cpu.take_aline_exception(bus),
+                CycleBatchExit::FlineTrap { .. } => cpu.take_fline_exception(bus),
+                CycleBatchExit::TrapInstruction { trap_num } => {
+                    cpu.take_trap_exception(bus, trap_num)
+                }
+                CycleBatchExit::Breakpoint { .. } => cpu.take_bkpt_exception(bus),
+                CycleBatchExit::IllegalInstruction { .. } => cpu.take_illegal_exception(bus),
+            };
+        }
+        used
+    }
+
+    fn begin_line(&mut self) {
+        let b = &mut self.bus;
+        let v = &b.video;
+        let (line, aer) = (v.vline, b.mfp.regs[mfp::AER]);
+        b.mfp.int(0, &mut b.irq);
+        if aer & 0x40 == 0 && line == v.int_line {
+            b.mfp.int(1, &mut b.irq);
+        }
+        let edge = if aer & 0x10 != 0 {
+            v.vstart
+        } else if v.vend >= v.vtotal {
+            v.vend - v.vtotal
+        } else {
+            v.vtotal - 1
+        };
+        if line == edge {
+            b.mfp.int(9, &mut b.irq);
+        }
+    }
+
+    fn end_line(&mut self, clk: i32) {
+        let b = &mut self.bus;
+        let v = &mut b.video;
+        b.mfp
+            .timer_a(v.vline, v.vstart, v.vend, v.vtotal, &mut b.irq);
+        if b.mfp.regs[mfp::AER] & 0x40 != 0 && v.vline == v.int_line {
+            b.mfp.int(1, &mut b.irq);
+        }
+        if self.render {
+            v.draw_scanline();
+        }
+        let n = b.mixer.due(clk);
+        // Frames run ahead are silent, so there is no need to synthesize them.
+        let synth = b.mixer.enabled && !self.skipping;
+        for _ in 0..b.adpcm.advance(clk) {
+            if !synth || !b.adpcm.buffered() {
+                b.dma_exec(3);
+            }
+        }
+        if b.opm.timer(clk) > 0 {
+            b.mfp.int(12, &mut b.irq);
+        }
+        if n > 0 && !synth {
+            b.opm.skip(n);
+        } else if n > 0 {
+            // Keep output and DMA in step; the pacer skips a fetch later.
+            for _ in 0..4 {
+                if !b.adpcm.starved(n) {
+                    break;
+                }
+                b.dma_exec(3);
+            }
+            b.mixer.generate(n, &mut b.opm, &mut b.adpcm);
+        }
+    }
+
+    /// Runs a frame that will be neither shown nor heard.
+    pub fn skip_frame(&mut self) {
+        let render = std::mem::replace(&mut self.render, false);
+        self.skipping = true;
+        self.run_frame();
+        self.skipping = false;
+        self.render = render;
+        if self.bus.mixer.enabled && !self.loader.hurrying() {
+            self.bus.adpcm.flush();
+        }
+    }
+
+    pub fn run_frame(&mut self) {
+        self.bus.set_ram_size(self.ram_size);
+        self.bus.video.begin_frame();
+        self.bus.video.vline = 0;
+        let div = self.clock_mhz.max(1);
+        let total = self.bus.video.frame_clocks() * div / 10;
+        let mut count = -self.bus.icount;
+        self.bus.icount += total;
+        let mut next = total / self.bus.video.vtotal;
+        let (mut key_cnt, mut mouse_cnt) = (0, 0);
+        let mut clk_line = 0;
+        self.begin_line();
+
+        while self.bus.video.vline < self.bus.video.vtotal {
+            let n = self.bus.icount.min(CLOCK_SLICE);
+            let m = if n > 0 { self.run_cpu(n) } else { CLOCK_SLICE };
+            self.clk_used += m * 10;
+            let used = self.clk_used / div;
+            self.clk_used -= used * div;
+            clk_line += used;
+            self.elapsed += used as u64;
+            count += m;
+
+            let b = &mut self.bus;
+            b.icount -= m;
+            b.mfp.timer(used, &mut b.irq);
+            b.rtc.timer(used, &mut b.mfp, &mut b.irq);
+            for ch in 0..3 {
+                b.dma_exec(ch);
+            }
+            if self.loader.on {
+                b.dma_hurry(FAST_DISK_BYTES - 1);
+            }
+
+            if count >= next {
+                self.end_line(clk_line);
+                let b = &mut self.bus;
+                let lines = b.video.vtotal;
+                key_cnt += 1;
+                if key_cnt > lines / 4 {
+                    key_cnt = 0;
+                    b.mfp.keyboard_int(&mut b.irq);
+                }
+                mouse_cnt += 1;
+                if mouse_cnt > lines / 8 {
+                    mouse_cnt = 0;
+                    b.scc.int_check(&mut b.irq);
+                }
+                b.video.vline += 1;
+                next = ((total as i64 * (b.video.vline as i64 + 1)) / lines as i64) as i32;
+                clk_line = 0;
+                if b.video.vline < lines {
+                    self.begin_line();
+                }
+            }
+        }
+        self.bus.video.end_frame();
+        self.bus.fdc.fdd.tick(&mut self.bus.irq);
+        self.frames += 1;
+        self.since_reset = self.since_reset.saturating_add(1);
+        let b = &mut self.bus;
+        let bytes = std::mem::take(&mut b.dma.moved);
+        if self.loader.on {
+            let audible = b.opm.audible() || (b.adpcm.playing() && b.dma.ch[3].csr & 8 != 0);
+            let console = b.video.width == 768 && b.video.vc[2][1] & 0x5f == 0;
+            self.loader.frame(bytes, audible, console);
+        }
+    }
+}
