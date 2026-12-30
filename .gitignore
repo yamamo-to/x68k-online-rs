@@ -15,3 +15,4 @@
 *.[zZ][iI][pP]
 *.x68state
 *.[tT][mM][pP]
+!/bundle/sharp/*.LZH

@@ -11,9 +11,19 @@ Rust と WebAssembly で作った、ブラウザで動く X68000 エミュレー
 - ディスクへの書き込みは自動で保存されます。ステートセーブも使えます。
 - 表示は日本語と英語を切り替えられます。
 
-## 必要なファイル
+## 同梱ソフトウェア
 
-ROM、フォント、ディスクイメージは同梱していません。初めて開いたときに表示される案内に従って、次のファイルを選んでください。
+公開サイトでは、次のソフトを選ぶだけですぐに起動できます。
+
+- Human68k 3.02
+- SX-Window 3.1（システム、アプリケーション 1・2、辞書、拡張の 5 枚組）
+
+IPL ROM 1.0 とこれらのディスクは、シャープ株式会社などが無償公開したソフトウェアです。[X68000 LIBRARY](http://retropc.net/x68000/software/sharp/) で配布されているアーカイブを無改変で `bundle/` に収録しています。使う前に[許諾条件](http://retropc.net/x68000/software/sharp/license.htm)をお読みください。
+フォントには、東雲フォントや KHドットフォントなどから作った 10 書体の代替フォントを使います。実機の CGROM と市販ゲームは含みません。詳しくは [bundle/README.md](bundle/README.md) をご覧ください。
+
+## 手元のファイルを使う
+
+公開サイトでは、手元のディスクを一覧にドロップして起動できます。ROM は「ヘルプ」から入れ替えられます。同梱なしでビルドした場合は、初めて開いたときに表示される案内に従って、次のファイルを選んでください。
 
 | ファイル | 入手先 |
 | --- | --- |
@@ -24,7 +34,6 @@ ROM、フォント、ディスクイメージは同梱していません。初�
 - LZH や ZIP は展開せずにそのまま選べます。まとめて画面にドロップすることもできます。
 - XEiJ の ZIP には IPL ROM も入っているので、それだけでも起動できます。
 - `HUMAN302.LZH` はファイルを個別に収めたもので、ディスクイメージが入っていません。`HUMN302I.LZH` を使ってください。
-- 無償公開ソフトウェアを使う前に、[許諾条件](http://retropc.net/x68000/software/sharp/license.htm)をお読みください。
 - 選んだ ROM はブラウザに保存されます。入れ替えや削除は「ヘルプ」からできます。
 
 ## 対応ブラウザ
@@ -92,7 +101,7 @@ python3 serve.py                           # http://localhost:8068/
 
 `media/` に `iplrom.dat`、`cgrom.dat`、`disk.xdf` を置くと、`serve.py` で開いたときに自動で読み込みます。`media/` は Git の管理対象外で、公開用のビルドにも含まれません。
 
-`media/games.json` があると、起動時にゲーム一覧を表示します。`?game=<id>` を付けて開くと、そのゲームをすぐに起動します。パスは `media/` からの相対パスです。`"mouse": "on"` か `"mouse": "pad"` を書くと、そのゲームのマウスの初期設定になります。
+`media/games.json` があると、起動時にゲーム一覧を表示します。`?game=<id>` を付けて開くと、そのゲームをすぐに起動します。パスは `media/` からの相対パスです。`"mouse": "on"` か `"mouse": "pad"` を書くと、そのゲームのマウスの初期設定になります。`disk` を配列にすると複数のファイルをまとめられ、`en` に英語の説明を書けます。書き方は `bundle/games.json` を参考にしてください。
 
 ```json
 { "games": [ { "id": "sample", "title": "サンプル", "disk": "disks/sample/disk.zip",
@@ -109,12 +118,12 @@ python3 serve.py                           # http://localhost:8068/
 
 ## 公開
 
-`./dist.sh [ソースコードの URL]` を実行すると、静的サイト一式が `dist/` にできます。サブディレクトリに置いても動きます。音声を安定して再生するため、HTTPS で配信してください。
+`./dist.sh [ソースコードの URL]` を実行すると、静的サイト一式が `dist/` にできます。サブディレクトリに置いても動きます。音声を安定して再生するため、HTTPS で配信してください。`BUNDLE=1 ./dist.sh` とすると `bundle/` のソフトウェアを同梱します。GitHub Pages はこの形で公開されます。
 
 GitHub Pages で公開するには、リポジトリの Settings → Pages で Source を「GitHub Actions」にします。以後は `main` に push するたびに、テストとビルドを経て公開されます（`.github/workflows/pages.yml`）。
 
 - 非公開リポジトリでは、Actions の変数 `DEPLOY_PAGES` を `true` にしたときだけ公開します。この場合、公開されたサイトは誰でも閲覧できます。
-- ROM やディスクイメージがコミットされていると、ビルドは失敗します。
+- `bundle/` の外に ROM やディスクイメージがあるか、`bundle/` の内容が `bundle/SHA256SUMS` と違うと、ビルドは失敗します。
 
 自分用のサーバーで `media/` を使うときは、`MEDIA=1 ./dist.sh` でビルドし、`dist/` の中身と同じ場所に `media/` を置きます。`HOME_URL=/x68k/` のように指定すると、「ゲーム一覧」を押したときにそのページへ戻ります。
 
@@ -141,7 +150,7 @@ cargo run --release --example play -- a.xdf b.xdf w3000 m0,0,1,10 m0,0,0,10 m3,-
 - `core/tests/state.rs`: ステートを読み込んだ後も同じように動くこと、壊れたステートを拒否することを検証します。
 - `core/tests/boot.rs`: Human68k の起動、キー入力、ディスク未挿入時の待機、リセット、空のディスクと D88 への書き込みを検証します。`media/` に `iplrom.dat`、`cgrom.dat`、Human68k の `disk.xdf` がなければスキップします。
 - `core/tests/games.rs`: SX-Window（`media/disks/sx-window/disk.xdf`）のマウス操作と、`media/games/*.txt` に書いた手順でのゲームの動作を検証します。手順には待ち時間、キーやジョイスティックの入力、画面の色・音・ディスクへの書き込みの確認を並べます。書き方はファイルの先頭にあります。必要なファイルがないものはスキップします。
-- `tests/`: 英語訳の抜けと、ZIP・LZH の展開を検証します。
+- `tests/`: 英語訳の抜け、ZIP・LZH の展開、同梱ファイルが確認済みのものだけであることを検証します。
 
 ## 構成
 
@@ -149,11 +158,12 @@ cargo run --release --example play -- a.xdf b.xdf w3000 m0,0,1,10 m0,0,0,10 m3,-
 - `wasm/`: ブラウザ向けのエクスポート。
 - `web/`: フロントエンド。音声は AudioWorklet で再生します（HTTPS か localhost 以外では ScriptProcessor を使います）。英語訳は `web/i18n.js` にあります。
 - `tests/`: フロントエンドのテスト。
+- `bundle/`: 公開サイトに同梱するソフトウェアとフォント。
 - `licenses/`: 移植元とライブラリの利用条件。
 
 ## ライセンス
 
-非商用に限り、無償で利用・改変・再配布できます。詳しくは [LICENSE](LICENSE) をご覧ください。
+非商用に限り、無償で利用・改変・再配布できます。詳しくは [LICENSE](LICENSE) をご覧ください。`bundle/` の同梱ソフトウェアとフォントには、それぞれの利用条件が適用されます。
 
 x68k-online-rs は、けんじょ氏の WinX68k（けろぴー）、NONAKA Kimihiro 氏の xkeropi、hissorii 氏の PX68K、libretro/px68k-libretro、cisc 氏の fmgen（Copyright (C) by cisc 1998, 2003）をもとにしています。出典と改変内容は [NOTICE.md](NOTICE.md) にまとめています。
 

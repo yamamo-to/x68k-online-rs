@@ -56,23 +56,52 @@ export function showSetup(host) {
     note(tr('選んだファイルはこのブラウザの中だけで使われ、どこにも送信されません。ROM は次回のためにブラウザに保存されます。')));
 }
 
-/** host: { roms, ownRoms, open(files), forget() } */
+async function fillDoc(pre, path, charset, dir = config.docs) {
+  try {
+    const r = await fetch(new URL(path, new URL(dir, location.href)));
+    if (!r.ok) throw new Error(r.status);
+    pre.textContent = new TextDecoder(charset).decode(await r.arrayBuffer());
+  } catch {
+    pre.textContent = tr('{0} を読み込めませんでした', path);
+  }
+}
+
+function doc(path, text, charset = 'utf-8', dir) {
+  const pre = el('pre', { className: 'doc' });
+  const box = el('details', {}, el('summary', {}, text), pre);
+  box.ontoggle = () => { if (box.open && !pre.textContent) fillDoc(pre, path, charset, dir); };
+  return box;
+}
+
+// Terms of the bundled software and fonts.
+const BUNDLED = [
+  ['sharp/license.txt', () => tr('許諾条件（IPL ROM・Human68k・SX-Window）'), 'shift_jis'],
+  ['fonts/LICENSE.txt', () => tr('フォントの出典とライセンス'), 'utf-8'],
+];
+
+const credits = () => pick(
+  ['IPL ROM、Human68k、SX-Window は、シャープ株式会社、株式会社ハドソン、株式会社計測技研、株式会社アクセス、株式会社アイエヌシーのご好意で無償公開されたソフトウェアです（配布元: ',
+    link(SHARP, 'X68000 LIBRARY'), '）。ご利用の前に許諾条件をお読みください。フォントは東雲フォントなどから作った代替フォントです。'],
+  ['The IPL ROM, Human68k and SX-Window were released free of charge by courtesy of Sharp, Hudson, Keisoku Giken, ACCESS and INC (distributed by ',
+    link(SHARP, 'X68000 LIBRARY'), '). Please read their terms (in Japanese) before use. The fonts are replacements made from the Shinonome fonts and others.']);
+
+/** What goes below the list of bundled software. host: { accept, open(files) } */
+export function libraryFooter(host) {
+  return [
+    el('div', { className: 'drop' },
+      el('span', {}, tr('手元のディスクもここへドロップして起動できます。')),
+      chooser(tr('ディスクを選ぶ'), host.accept, host.open, { id: 'library-files' })),
+    el('p', { className: 'note' }, ...credits()),
+    el('div', { className: 'row' }, ...BUNDLED.map(([path, title, charset]) => button(title(), () => {
+      const pre = el('pre', { className: 'doc tall' });
+      fillDoc(pre, path, charset, config.media);
+      openPanel(title(), pre);
+    }, { 'data-doc': path }))),
+  ];
+}
+
+/** host: { roms, ownRoms, savedRoms, open(files), forget() } */
 export function openAbout(host) {
-  const doc = (path, text, charset = 'utf-8') => {
-    const pre = el('pre', { className: 'doc' });
-    const box = el('details', {}, el('summary', {}, text), pre);
-    box.ontoggle = async () => {
-      if (!box.open || pre.textContent) return;
-      try {
-        const r = await fetch(new URL(path, new URL(config.docs, location.href)));
-        if (!r.ok) throw new Error(r.status);
-        pre.textContent = new TextDecoder(charset).decode(await r.arrayBuffer());
-      } catch {
-        pre.textContent = tr('{0} を読み込めませんでした', path);
-      }
-    };
-    return box;
-  };
   const romRow = (name, loaded) => el('div', { className: 'row' }, el('strong', {}, name), el('span', { className: 'grow' }, loaded ?? tr('未設定')));
   openPanel(tr('このアプリについて'),
     note(tr('x68k-online-rs は、px68k をもとに Rust で書き直し、WebAssembly で動く X68000 エミュレータです。')),
@@ -81,7 +110,9 @@ export function openAbout(host) {
     romRow('CGROM', host.roms.cgrom),
     host.ownRoms ? el('div', { className: 'row' },
       chooser(tr('ROM を入れ替える'), '', (f) => host.open(f), { id: 'about-roms' }),
-      host.roms.ipl || host.roms.cgrom ? confirmButton(tr('保存した ROM を消す'), tr('消して再読み込みする'), host.forget, { id: 'forget-roms' }) : null) : null,
+      host.savedRoms ? confirmButton(tr('保存した ROM を消す'), tr('消して再読み込みする'), host.forget, { id: 'forget-roms' }) : null) : null,
+    ...(config.bundled ? [el('h3', {}, tr('同梱ソフトウェア')), el('p', { className: 'note' }, ...credits()),
+      ...BUNDLED.map(([path, title, charset]) => doc(path, title(), charset, config.media))] : []),
     el('h3', {}, tr('ファイルの入手先')),
     el('ul', { className: 'plain' },
       el('li', {}, el('strong', {}, 'IPL ROM: '), ...SOURCES.ipl()),

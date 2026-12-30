@@ -1,0 +1,64 @@
+{
+  "ipl": "sharp/X68BIOSE.LZH",
+  "games": [
+    {
+      "id": "human68k",
+      "title": "Human68k 3.02",
+      "genre": "OS",
+      "cover": "covers/human68k.png",
+      "disk": "sharp/HUMN302I.LZH",
+      "note": "X68000 の標準 OS です。dir や ver などのコマンドを入力して操作します。",
+      "en": {
+        "note": "The standard X68000 OS. Type commands such as dir or ver."
+      }
+    },
+    {
+      "id": "sx-window",
+      "title": "SX-Window 3.1",
+      "genre": "GUI",
+      "cover": "covers/sx-window.png",
+      "mouse": "on",
+      "disk": [
+        {
+          "file": "sharp/SXWN311I.LZH",
+          "label": "システムディスク",
+          "en": {
+            "label": "System disk"
+          }
+        },
+        {
+          "file": "sharp/SXWN312I.LZH",
+          "label": "アプリケーションディスク 1",
+          "en": {
+            "label": "Application disk 1"
+          }
+        },
+        {
+          "file": "sharp/SXWN313I.LZH",
+          "label": "アプリケーションディスク 2",
+          "en": {
+            "label": "Application disk 2"
+          }
+        },
+        {
+          "file": "sharp/SXWN315I.LZH",
+          "label": "辞書ディスク",
+          "en": {
+            "label": "Dictionary disk"
+          }
+        },
+        {
+          "file": "sharp/SXWN316I.LZH",
+          "label": "拡張ディスク",
+          "en": {
+            "label": "Extension disk"
+          }
+        }
+      ],
+      "note": "マウスで操作する GUI です。B ドライブのアイコンをダブルクリックするとアプリの一覧が開きます。ほかのディスクは「ディスク」で入れ替えられます。",
+      "en": {
+        "note": "A mouse-driven GUI. Double-click the B drive icon to see its apps. Swap in the other disks under Disks."
+      }
+    }
+  ]
+}

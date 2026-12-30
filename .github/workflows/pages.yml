@@ -18,9 +18,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Check that no ROMs or disk images are committed
+      - name: Check that no ROMs or disk images are committed outside bundle/
         run: |
-          if git ls-files | grep -iE '\.(dat|rom|xdf|hdm|2hd|dim|d88|d68|88d|hdf|hds|lzh|lha|zip|x68state)$|^media/'; then
+          if git ls-files | grep -iE '\.(dat|rom|xdf|hdm|2hd|dim|d88|d68|88d|hdf|hds|lzh|lha|zip|x68state)$|^media/' | grep -v '^bundle/sharp/'; then
             echo "Remove the files above before publishing." >&2
             exit 1
           fi
@@ -28,7 +28,7 @@ jobs:
         run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
       - run: cargo test --locked
       - run: node --test tests/*.test.mjs
-      - run: ./dist.sh "${{ github.server_url }}/${{ github.repository }}"
+      - run: BUNDLE=1 ./dist.sh "${{ github.server_url }}/${{ github.repository }}"
       - uses: actions/upload-pages-artifact@v5
         # Private repositories deploy only when DEPLOY_PAGES is set to true.
         if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && (!github.event.repository.private || vars.DEPLOY_PAGES == 'true') }}

@@ -1,0 +1,173 @@
+代替フォントの出典とライセンス / Sources and licenses of the replacement fonts
+
+このフォルダのフォントは、再配布が認められたフォントを X68000 の CGROM 形式に
+変換したものです。実機の CGROM のデータは含んでいません。
+24 ドットの文字などは拡大・縮小して作り、制御文字や矢印などの記号は新たに描きました。
+x68k-online-rs 本体の利用条件は、これらのフォントには適用されません。
+
+The fonts in this folder were converted to the X68000 CGROM format from
+freely redistributable fonts. They contain no data from a real CGROM.
+Glyphs such as the 24-dot ones were scaled, and symbols for control codes
+and arrows were drawn anew. The terms of x68k-online-rs itself do not
+apply to these fonts.
+
+- shinonome*.gz: 東雲フォントをもとにしています。下記の元フォントの条件に従います。
+  Based on the Shinonome fonts, under the terms of their sources below.
+- kh-*.gz: KHドットフォントを改変したもので、全体を SIL Open Font License 1.1 で配布します。
+  Modified versions of the KH Dot Font, distributed in full under the
+  SIL Open Font License 1.1.
+
+========================================================================
+東雲フォント / Shinonome fonts (0.9.11)
+作者 / Authors: 古川泰之 (Yasuyuki Furukawa), /efont/ (The Electronic Font Open Laboratory)
+12 ドットの一部は要町フォント（中村隆生、栗原まもる）、16 ドットの一部は
+X11 の jiskan16 に由来します。
+Some 12-dot glyphs come from the Kanamecho font (Takao Nakamura, Mamoru
+Kurihara) and some 16-dot glyphs from X11 jiskan16.
+
+●東雲フォントライセンス
+                                                                    2001
+                                     The Electronic Font Open Laboratory
+                                        http://openlab.ring.gr.jp/efont/
+
+このアーカイブに含まれるすべてのフォントデータ、ドキュメント、スクリプ
+ト類はすべて Public Domain で提供されています 。
+
+但し、日本に於いては現時点で著作権を放棄することは法律上不可能であり、
+AUTHORS に列挙されている作者がその権利を行使しないと宣言することで実質
+的な Public Domain であるとします。
+
+自由な改造、他フォーマットへの変換、組込み、再配布を行うことができます。
+同時に、これらはすべて完全に無保証です。
+
+========================================================================
+KHドットフォント / KH Dot Font (Version 1.00.20150527)
+Copyright (c) 平木敬太郎 (Keitarou Hiraki), Font Silo. 1990-2015
+https://jikasei.me/font/kh-dotfont/
+不足する文字は東雲フォントなどで補い、円記号は Y に横線を加えて作りました。
+kh-kagurazaka.gz の 24 ドットの文字には KHドット日比谷24 を使っています。
+Missing glyphs are filled in from the Shinonome and other fonts, and the
+yen sign was made by adding bars to Y. The 24-dot glyphs of
+kh-kagurazaka.gz use KH Dot Hibiya 24.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded, 
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+========================================================================
+k8x12 (半角ひらがな / half-width hiragana)
+Copyright (C) 2015-2021 Num Kadoma (門真なむ)
+http://littlelimit.net/
+
+These fonts are free software.
+　Unlimited permission is granted to use, copy, and distribute them, with or without modification, either commercially or noncommercially.
+　THESE FONTS ARE PROVIDED "AS IS" WITHOUT WARRANTY.
+
+　これらのフォントはフリー（自由な）ソフトウエアです。
+　あらゆる改変の有無に関わらず、また商業的な利用であっても、自由にご利用、複製、再配布することができますが、全て無保証とさせていただきます。
+
+========================================================================
+美咲フォント / Misaki font (8x8 のかな / 8x8 kana)
+Copyright(C) 2002-2021 Num Kadoma (門真なむ)
+http://littlelimit.net/
+
+These fonts are free softwares.
+　Unlimited permission is granted to use, copy, and distribute it, with or without modification, either commercially and noncommercially.
+　THESE FONTS ARE PROVIDED "AS IS" WITHOUT WARRANTY.
+
+　これらのフォントはフリー（自由な）ソフトウエアです。
+　あらゆる改変の有無に関わらず、また商業的な利用であっても、自由にご利用、複製、再配布することができますが、全て無保証とさせていただきます。
+
+========================================================================
+font8x8 (8x8 の英数字 / 8x8 Latin characters)
+Daniel Hepper, based on font8x8.h by Marcel Sondaar
+https://github.com/dhepper/font8x8
+License: Public Domain

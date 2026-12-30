@@ -1,11 +1,14 @@
 // Font ROM choices listed in media/fonts/fonts.json.
 
 import { tr } from './i18n.js';
+import { config } from './config.js';
+import { gunzip } from './files.js';
+import { localized } from './library.js';
 import { pref, setPref } from './store.js';
 import { el, note, openPanel, closePanel } from './ui.js';
 
 export const CGROM_SIZE = 0xc0000;
-const BASE = { id: 'machine', get label() { return tr('実機フォント'); }, get note() { return tr('標準'); } };
+const BASE = { id: 'machine', get label() { return config.bundled ? tr('選んだ CGROM') : tr('実機フォント'); }, get note() { return tr('標準'); } };
 let fonts = [BASE];
 let current = BASE;
 const cache = new Map();
@@ -13,13 +16,14 @@ const cache = new Map();
 export const usableFont = (b) => b?.length === CGROM_SIZE && b.subarray(0x3a800 + 0x41 * 16, 0x3a800 + 0x42 * 16).some((v) => v);
 
 export const currentFont = () => current;
-export const hasFonts = () => fonts.length > 1;
+export const hasFonts = (base) => fonts.length > (base ? 1 : 2);
 
 async function load(font, base) {
   if (font === BASE) return base();
   if (!cache.has(font.id)) {
     const p = fetch(font.url).then(async (r) => {
-      const b = r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
+      let b = r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
+      if (b?.[0] === 0x1f && b[1] === 0x8b) b = await gunzip(b, CGROM_SIZE);
       if (!usableFont(b)) throw new Error(tr('{0} を読み込めませんでした', font.label));
       return b;
     });
@@ -29,28 +33,32 @@ async function load(font, base) {
   return cache.get(font.id);
 }
 
-/** Loads the list and returns the remembered font, or null for the base ROM. */
-export async function initFonts() {
-  const url = new URL('media/fonts/fonts.json', location.href);
+/**
+ * Loads the list and returns the remembered font, or null for the base ROM.
+ * Without a base ROM the first font is used.
+ */
+export async function initFonts(hasBase = true) {
+  const url = new URL(`${config.media}fonts/fonts.json`, location.href);
   try {
     const r = await fetch(url);
     if (!r.ok) return null;
     const list = (await r.json()).fonts ?? [];
-    fonts = [BASE, ...list.filter((f) => f.id && f.file).map((f) => ({
-      id: String(f.id), label: String(f.label || f.id), note: String(f.note || ''), url: new URL(f.file, url).href,
-    }))];
+    fonts = [BASE, ...list.filter((f) => f.id && f.file).map((f) => localized({
+      id: String(f.id), label: f.label || f.id, note: f.note, en: f.en, url: new URL(f.file, url).href,
+    }, 'label', 'note'))];
   } catch {
     return null;
   }
   const saved = fonts.find((f) => f.id === pref('font', BASE.id));
-  if (!saved || saved === BASE) return null;
-  try {
-    const b = await load(saved);
-    current = saved;
-    return b;
-  } catch {
-    return null;
+  for (const f of hasBase ? [saved] : [saved, fonts[1]]) {
+    if (!f || f === BASE) continue;
+    try {
+      const b = await load(f);
+      current = f;
+      return b;
+    } catch {}
   }
+  return null;
 }
 
 export function forgetFont() {
@@ -80,7 +88,7 @@ function preview(canvas, rom) {
 
 export function openFonts(base, apply, running) {
   const msg = note(running ? tr('選んだフォントは、これから描かれる文字に使われます。画面全体を切り替えるにはリセットしてください。') : tr('起動したときに使うフォントを選びます。'));
-  const list = fonts.map((f) => {
+  const list = fonts.filter((f) => f !== BASE || base()).map((f) => {
     const canvas = el('canvas', { width: 232, height: 24, 'aria-hidden': 'true' });
     const item = el('button', { type: 'button', className: 'font', 'data-font': f.id, 'aria-pressed': String(f === current) },
       el('span', {}, f.label, el('small', {}, f.note)), canvas);

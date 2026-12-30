@@ -1,6 +1,6 @@
 import { tr, lang, setLang } from './i18n.js';
 import { config } from './config.js';
-import { showSetup, openAbout } from './setup.js';
+import { showSetup, openAbout, libraryFooter } from './setup.js';
 import { AudioOut } from './audio.js';
 import { translate, SHIFT, keyLabel } from './keymap.js';
 import { ACTIONS, bindings, keyAction, pads, padBits, padHeld, normalize } from './joystick.js';
@@ -9,7 +9,7 @@ import { Mouse, modeFor, saveMode } from './mouse.js';
 import { store, pref, setPref } from './store.js';
 import { DISK_EXT, ROM_EXT, isArchive, unpack, byName, digest, download } from './files.js';
 import { CGROM_SIZE, initFonts, openFonts, currentFont, hasFonts, forgetFont } from './fonts.js';
-import { games, loadGames, showLibrary } from './library.js';
+import { games, ipl as listedIpl, loadGames, showLibrary } from './library.js';
 import { openStates } from './states.js';
 import { $, el, button, confirmButton, note, openPanel, closePanel, panelOpen, when } from './ui.js';
 
@@ -20,6 +20,7 @@ const sizes = { ipl: 0x20000, cgrom: CGROM_SIZE };
 const names = { ipl: 'IPL ROM', cgrom: 'CGROM' };
 const romNames = {};
 let ownRoms = false; // ROMs come from the user rather than the server.
+let savedRoms = false; // Whether the user supplied a ROM.
 let font = null; // Replacement CGROM, or null for the base one.
 
 // Disks known in this session: { key, name, original, bytes, savedAt }.
@@ -66,10 +67,10 @@ function ready() {
 }
 
 function refreshSetup() {
-  const show = !!x && ownRoms && !running && $('library').hidden;
+  const show = !!x && ownRoms && !running && $('library').hidden && !(config.bundled && canStart());
   $('setup').hidden = !show;
   // The guide and the help panel take ROMs; only the library needs these buttons.
-  $('roms').hidden = !(ownRoms && !$('library').hidden);
+  $('roms').hidden = !(ownRoms && !$('library').hidden && !(config.bundled && canStart()));
   canvas.hidden = show;
   if (!show) return;
   showSetup({
@@ -100,6 +101,7 @@ const romRank = (f) => (/^(iplrom|cgrom)\.(dat|rom|bin)$/i.test(f.name) ? 0 : /3
 function useRom(kind, { bytes, name }) {
   if (!acceptRom(kind, bytes, name)) return false;
   store.put('roms', kind, { name, bytes }).catch(() => {});
+  savedRoms = true;
   if (kind === 'cgrom') { font = null; forgetFont(); showFont(); refreshSetup(); }
   return true;
 }
@@ -341,13 +343,16 @@ async function launch(g) {
   openAudio();
   status(tr('{0} を読み込み中…', g.title));
   try {
-    const name = decodeURIComponent(new URL(g.disk).pathname.split('/').pop());
-    const files = await expand([{ name, bytes: await fetchBytes(g.disk) }]);
+    const files = (await Promise.all(g.disks.map(async (d) => {
+      const name = decodeURIComponent(new URL(d.url).pathname.split('/').pop());
+      return (await expand([{ name, bytes: await fetchBytes(d.url) }])).map((f) => ({ ...f, from: d }));
+    }))).flat();
     const bad = files.find((f) => !supported(f.bytes));
     if (bad) throw new Error(tr('{0} は対応していない形式です', bad.name));
     await flushDisks();
     const prefix = `game:${g.id}`;
     const made = await Promise.all(files.map((f) => makeDisk(f, prefix)));
+    made.forEach((disk, i) => { disk.from = files[i].from; });
     set = made;
     setGame(g);
     for (const d of [0, 1]) { disks[d] = set[d] ?? null; showDrive(d); }
@@ -373,7 +378,7 @@ function openDisks(message) {
   const rows = set.map((disk, i) => {
     const at = disks.indexOf(disk);
     return el('div', { className: 'disk', 'data-disk': i },
-      el('strong', {}, disk.name),
+      el('strong', {}, disk.from?.label ? `${disk.from.label} (${disk.name})` : disk.name),
       el('small', {}, [at >= 0 ? tr('ドライブ {0} に挿入中', at) : tr('未挿入'), disk.savedAt ? tr('{0} に保存', when(disk.savedAt)) : tr('書き込みなし')].join(tr('　／　'))),
       el('div', { className: 'row' },
         ...[0, 1].map((d) => button(tr('ドライブ {0} へ', d), () => { insert(d, disk); closePanel(); }, { disabled: at === d })),
@@ -719,10 +724,19 @@ async function openLibrary() {
   mouse.release();
   await flushDisks();
   if (config.home && canStart()) { location.href = config.home; return; }
-  $('library-note').textContent = canStart()
+  $('library-note').textContent = config.bundled && canStart()
+    ? tr('Rust と WebAssembly で作った、ブラウザで動く X68000 エミュレータです。選ぶとすぐに起動します。')
+    : canStart()
     ? tr('ゲームを選ぶと起動します。手元のディスクは、ここへドロップするかドライブのボタンから選べます。')
     : tr('遊ぶには、先に上のボタンから IPL ROM と CGROM を選んでください。');
   showLibrary(await store.keys('disks').catch(() => []), launch);
+  if (config.bundled) {
+    $('library-more').replaceChildren(...libraryFooter({
+      accept: $('disk0').accept,
+      open: async (files) => { await openFiles(0, files); if (!running && canStart() && disks[0]) start(); },
+    }));
+    $('close-library').hidden = !running;
+  }
   refreshSetup();
 }
 
@@ -733,7 +747,7 @@ function hideLibrary() {
 }
 
 function showFont() {
-  $('open-fonts').hidden = !hasFonts();
+  $('open-fonts').hidden = !hasFonts(!!roms.cgrom);
   $('open-fonts').textContent = tr('フォント: {0}', currentFont().label);
 }
 
@@ -752,7 +766,7 @@ panel('open-states', () => openStates(stateHost()));
 panel('open-disks', openDisks);
 panel('open-keys', () => openControls(hint));
 const about = () => openAbout({
-  roms: romNames, ownRoms,
+  roms: { ipl: romNames.ipl, cgrom: romNames.cgrom ?? (font ? currentFont().label : null) }, ownRoms, savedRoms,
   open: async (files) => {
     try {
       const list = await Promise.all(files.map(async (f) => ({ name: f.name, bytes: await read(f) })));
@@ -838,12 +852,17 @@ function relabel() {
   $('lang').textContent = lang === 'ja' ? 'English' : '日本語';
   $('lang').lang = lang === 'ja' ? 'en' : 'ja';
   $('start').textContent = running ? tr('再起動') : tr('起動');
+  if (config.bundled) {
+    for (const e of [$('open-library'), $('library').querySelector('h2')]) e.textContent = tr('ソフト一覧');
+    $('library').setAttribute('aria-label', tr('ソフト一覧'));
+  }
   for (const d of [0, 1]) showDrive(d);
   showFont();
   showFullscreen();
   hint();
   if (x) ready();
   if (running) holdUntil = 0;
+  if (running && hurrying) status(tr('高速読み込み中'));
   if (!$('library').hidden) openLibrary();
 }
 $('lang').onclick = () => {
@@ -886,15 +905,22 @@ try {
   ready();
   showDrive(0);
   await loadBlanks();
+  const listing = config.media ? loadGames() : null;
+  if (config.bundled) await listing;
   const served = await Promise.all([['ipl', 'iplrom.dat'], ['cgrom', 'cgrom.dat']].map(async ([kind, name]) => {
-    const b = config.media ? await fetchBytes(`media/${name}`).catch(() => null) : null;
+    const b = config.media && !config.bundled ? await fetchBytes(`${config.media}${name}`).catch(() => null) : null;
     if (b?.length === sizes[kind]) return acceptRom(kind, b, name);
     const saved = await store.get('roms', kind).catch(() => null);
-    if (saved?.bytes?.length === sizes[kind]) acceptRom(kind, saved.bytes, saved.name);
+    if (saved?.bytes?.length === sizes[kind]) savedRoms = acceptRom(kind, saved.bytes, saved.name);
+    else if (kind === 'ipl' && listedIpl) {
+      // A ROM chosen by the user wins over the bundled one.
+      const [f] = await fetchBytes(listedIpl).then((a) => unpack(a, ROM_EXT)).catch(() => []);
+      if (f?.bytes) acceptRom(kind, f.bytes, f.name);
+    }
     return false;
   }));
   ownRoms = !served.every(Boolean);
-  if (config.media) [font] = await Promise.all([initFonts(), loadGames()]);
+  if (config.media) [font] = await Promise.all([initFonts(!!roms.cgrom), listing]);
   showFont();
   ready();
   if (games.length) {
@@ -903,8 +929,8 @@ try {
     if (wanted && canStart()) await launch(wanted);
     // With a home page, arriving without a game is for opening one's own disks.
     else if (!config.home || !canStart()) await openLibrary();
-  } else if (config.media) {
-    const b = await fetchBytes('media/disk.xdf').catch(() => null);
+  } else if (config.media && !config.bundled) {
+    const b = await fetchBytes(`${config.media}disk.xdf`).catch(() => null);
     if (b && supported(b)) await openFiles(0, [new File([b], 'disk.xdf')]);
   }
 } catch (err) {

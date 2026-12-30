@@ -37,7 +37,7 @@ test('translations keep their placeholders', () => {
 
 test('no Japanese text bypasses tr()', () => {
   // Longer passages written in both languages, and key names translated on display.
-  const allowed = { 'setup.js': /pick\(|^\s*\[|^\s*'/, 'keymap.js': /0x|テンキー /, 'main.js': /'日本語'/ };
+  const allowed = { 'setup.js': /pick\(|^\s*link\(|^\s*\[|^\s*'/, 'keymap.js': /0x|テンキー /, 'main.js': /'日本語'/ };
   const left = [];
   for (const f of sources) {
     read(f).split('\n').forEach((line, i) => {

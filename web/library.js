@@ -1,9 +1,21 @@
 // The game list described by media/games.json.
 
-import { tr } from './i18n.js';
+import { tr, pick } from './i18n.js';
+import { config } from './config.js';
 import { $, el } from './ui.js';
 
 export let games = [];
+// IPL ROM named by games.json, if any.
+export let ipl = null;
+
+/** Adds getters that return the English text under `en` when there is one. */
+export function localized(o, ...keys) {
+  for (const k of keys) {
+    const ja = o[k] ? String(o[k]) : '', en = o.en?.[k] ? String(o.en[k]) : ja;
+    Object.defineProperty(o, k, { get: () => pick(ja, en), enumerable: true });
+  }
+  return o;
+}
 
 // Accepts both relative paths and absolute paths that contain "/disks/".
 function resolve(path, base) {
@@ -13,19 +25,24 @@ function resolve(path, base) {
 }
 
 export async function loadGames() {
-  const url = new URL('media/games.json', location.href);
+  const url = new URL(`${config.media}games.json`, location.href);
   try {
     const r = await fetch(url);
     if (!r.ok) return games;
-    games = ((await r.json()).games ?? []).filter((g) => g.id && g.disk).map((g) => ({
-      ...g, id: String(g.id), title: String(g.title || g.id), disk: resolve(g.disk, url), cover: resolve(g.cover, url),
-    }));
+    const data = await r.json();
+    ipl = resolve(data.ipl, url);
+    // `disk` is one path, or a list of paths or { file, label }.
+    games = (data.games ?? []).filter((g) => g.id && g.disk).map((g) => localized({
+      ...g, id: String(g.id), title: String(g.title || g.id), cover: resolve(g.cover, url),
+      disks: [g.disk].flat().map((d) => localized({ en: d.en, label: d.label, url: resolve(d.file ?? d, url) }, 'label')),
+    }, 'title', 'genre', 'note'));
   } catch {}
   return games;
 }
 
 export function showLibrary(savedKeys, launch) {
   const hasSave = (id) => savedKeys.some((k) => k.startsWith(`game:${id}/`));
+  $('games').classList.toggle('few', games.length <= 2);
   $('games').replaceChildren(...games.map((g) => {
     const cover = el('div', { className: 'cover' }, g.title);
     if (g.cover) {

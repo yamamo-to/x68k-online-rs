@@ -3,6 +3,14 @@
 import { pref, setPref } from './store.js';
 
 export const EN = {
+  "選んだ CGROM": "Your CGROM",
+  "ソフト一覧": "Software",
+  "Rust と WebAssembly で作った、ブラウザで動く X68000 エミュレータです。選ぶとすぐに起動します。": "An X68000 emulator built with Rust and WebAssembly that runs in your browser. Pick one to start.",
+  "許諾条件（IPL ROM・Human68k・SX-Window）": "Terms for the IPL ROM, Human68k and SX-Window",
+  "フォントの出典とライセンス": "Font sources and licenses",
+  "手元のディスクもここへドロップして起動できます。": "You can also drop your own disks here to start them.",
+  "ディスクを選ぶ": "Choose disks",
+  "同梱ソフトウェア": "Bundled software",
   "読み込みを自動で速くする": "Speed up loading automatically",
   "ディスクの転送を速め、音が鳴っていない読み込み中は早送りします。うまく動かないソフトではオフにしてください。": "Transfers disk data faster and fast-forwards through silent loading. Turn this off if a program misbehaves.",
   "高速読み込み中": "Fast loading",

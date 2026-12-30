@@ -31,6 +31,9 @@ See NOTICE.md for details.
    ありません。作者および権利者は、x68k-online-rs の利用に関連して生じた
    いかなる損害についても責任を負いません。
 
+5. bundle/ に収録した同梱ソフトウェアとフォントには、この文書は適用
+   されません。それぞれに付属する利用条件に従ってください。
+
 ------------------------------------------------------------------------
 English
 ------------------------------------------------------------------------
@@ -55,3 +58,6 @@ English
 4. x68k-online-rs is provided "as is", without warranty of any kind, express or
    implied. In no event shall the authors or copyright holders be liable
    for any damages arising in connection with the use of x68k-online-rs.
+
+5. This document does not apply to the bundled software and fonts in
+   bundle/. Follow the terms that come with each of them.

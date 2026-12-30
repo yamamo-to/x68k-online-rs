@@ -1,0 +1,104 @@
+{
+  "fonts": [
+    {
+      "id": "shinonome",
+      "label": "東雲ゴシック",
+      "note": "ゴシック体",
+      "file": "shinonome.gz",
+      "en": {
+        "label": "Shinonome Gothic",
+        "note": "Gothic"
+      }
+    },
+    {
+      "id": "shinonome-bold",
+      "label": "東雲ゴシック太字",
+      "note": "太ゴシック体",
+      "file": "shinonome-bold.gz",
+      "en": {
+        "label": "Shinonome Gothic Bold",
+        "note": "Bold gothic"
+      }
+    },
+    {
+      "id": "shinonome-mincho",
+      "label": "東雲明朝",
+      "note": "明朝体",
+      "file": "shinonome-mincho.gz",
+      "en": {
+        "label": "Shinonome Mincho",
+        "note": "Mincho"
+      }
+    },
+    {
+      "id": "kh-kodenmachou",
+      "label": "KH 小伝馬町",
+      "note": "角ゴシック体",
+      "file": "kh-kodenmachou.gz",
+      "en": {
+        "label": "KH Kodenmachou",
+        "note": "Square gothic"
+      }
+    },
+    {
+      "id": "kh-akihabara",
+      "label": "KH 秋葉原",
+      "note": "丸ゴシック体",
+      "file": "kh-akihabara.gz",
+      "en": {
+        "label": "KH Akihabara",
+        "note": "Rounded gothic"
+      }
+    },
+    {
+      "id": "kh-kagurazaka",
+      "label": "KH 神楽坂",
+      "note": "明朝体",
+      "file": "kh-kagurazaka.gz",
+      "en": {
+        "label": "KH Kagurazaka",
+        "note": "Mincho"
+      }
+    },
+    {
+      "id": "kh-dougenzaka",
+      "label": "KH 道玄坂",
+      "note": "太明朝体",
+      "file": "kh-dougenzaka.gz",
+      "en": {
+        "label": "KH Dougenzaka",
+        "note": "Bold mincho"
+      }
+    },
+    {
+      "id": "kh-ningyouchou",
+      "label": "KH 人形町",
+      "note": "教科書体",
+      "file": "kh-ningyouchou.gz",
+      "en": {
+        "label": "KH Ningyouchou",
+        "note": "Textbook"
+      }
+    },
+    {
+      "id": "kh-hatchoubori",
+      "label": "KH 八丁堀",
+      "note": "隷書体",
+      "file": "kh-hatchoubori.gz",
+      "en": {
+        "label": "KH Hatchoubori",
+        "note": "Clerical script"
+      }
+    },
+    {
+      "id": "kh-kabutochou",
+      "label": "KH 兜町",
+      "note": "ファンテール体",
+      "file": "kh-kabutochou.gz",
+      "en": {
+        "label": "KH Kabutochou",
+        "note": "Fantail"
+      }
+    }
+  ]
+}

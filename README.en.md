@@ -11,9 +11,19 @@ An X68000 emulator built with Rust and WebAssembly that runs in your browser. It
 - Disk writes are saved automatically, and save states are available.
 - The interface is available in English and Japanese.
 
-## Files you need
+## Bundled software
 
-No ROMs, fonts or disk images are included. On first launch, a guide asks you for these files:
+On the public site you can start these right away:
+
+- Human68k 3.02
+- SX-Window 3.1 (five disks: system, applications 1 and 2, dictionary and extension)
+
+IPL ROM 1.0 and these disks were released free of charge by Sharp and other rights holders. `bundle/` holds the unmodified archives distributed by [X68000 LIBRARY](http://retropc.net/x68000/software/sharp/). Read their [terms](http://retropc.net/x68000/software/sharp/license.htm) (Japanese) before use.
+Ten replacement fonts made from the Shinonome fonts, the KH Dot Font and others are included. No real CGROM and no commercial games are included. See [bundle/README.md](bundle/README.md).
+
+## Using your own files
+
+On the public site, drop your own disks onto the list to start them, and replace ROMs under **Help**. In builds without the bundle, a guide asks you for these files on first launch:
 
 | File | Where to get it |
 | --- | --- |
@@ -24,7 +34,6 @@ No ROMs, fonts or disk images are included. On first launch, a guide asks you fo
 - LZH and ZIP archives work as they are. You can also drop several files onto the page at once.
 - The XEiJ ZIP also contains an IPL ROM, so that single file is enough to start.
 - `HUMAN302.LZH` holds loose files and no disk image. Use `HUMN302I.LZH`.
-- Read the [terms](http://retropc.net/x68000/software/sharp/license.htm) (Japanese) before using the freely released software.
 - ROMs are remembered by your browser. Use **Help** to replace or forget them.
 
 ## Supported browsers
@@ -92,7 +101,7 @@ python3 serve.py                           # http://localhost:8068/
 
 If `media/` contains `iplrom.dat`, `cgrom.dat` and `disk.xdf`, they are loaded automatically when served by `serve.py`. `media/` is ignored by Git and left out of published builds.
 
-With `media/games.json`, a game list appears at startup. Open the page with `?game=<id>` to start a game directly. Paths are relative to `media/`. `"mouse": "on"` or `"mouse": "pad"` sets the default mouse mode for a game.
+With `media/games.json`, a game list appears at startup. Open the page with `?game=<id>` to start a game directly. Paths are relative to `media/`. `"mouse": "on"` or `"mouse": "pad"` sets the default mouse mode for a game. `disk` may be a list of files, and `en` holds English text. See `bundle/games.json` for an example.
 
 ```json
 { "games": [ { "id": "sample", "title": "Sample", "disk": "disks/sample/disk.zip",
@@ -109,12 +118,12 @@ List fonts in CGROM format (768 KB) in `media/fonts/fonts.json`:
 
 ## Publishing
 
-`./dist.sh [source-url]` assembles a static site in `dist/`. It works from a subdirectory. Serve it over HTTPS for reliable audio.
+`./dist.sh [source-url]` assembles a static site in `dist/`. It works from a subdirectory. Serve it over HTTPS for reliable audio. `BUNDLE=1 ./dist.sh` includes the software in `bundle/`, which is how GitHub Pages is built.
 
 For GitHub Pages, set Source to "GitHub Actions" under Settings → Pages. Every push to `main` is then tested, built and deployed (`.github/workflows/pages.yml`).
 
 - Private repositories deploy only when the Actions variable `DEPLOY_PAGES` is `true`. The deployed site is then visible to everyone.
-- The build fails if ROMs or disk images are committed.
+- The build fails if ROMs or disk images exist outside `bundle/`, or if `bundle/` differs from `bundle/SHA256SUMS`.
 
 To use `media/` on a private server, build with `MEDIA=1 ./dist.sh` and put `media/` next to the contents of `dist/`. With something like `HOME_URL=/x68k/`, **Games** returns to that page.
 
@@ -141,7 +150,7 @@ cargo run --release --example play -- a.xdf b.xdf w3000 m0,0,1,10 m0,0,0,10 m3,-
 - `core/tests/state.rs`: identical execution after loading a state, and rejection of damaged states.
 - `core/tests/boot.rs`: Human68k boot, keyboard input, waiting with no disk, reset, and writes to blank and D88 disks. Skipped unless `media/` has `iplrom.dat`, `cgrom.dat` and a Human68k `disk.xdf`.
 - `core/tests/games.rs`: checks mouse control in SX-Window (`media/disks/sx-window/disk.xdf`) and plays games following the steps in `media/games/*.txt`. Steps cover waiting, key and joystick input, and checks of colors, sound and disk writes. The format is described at the top of the file. Tests are skipped when their files are missing.
-- `tests/`: missing English translations and ZIP and LZH extraction.
+- `tests/`: missing English translations, ZIP and LZH extraction, and that only checked files are bundled.
 
 ## Layout
 
@@ -149,11 +158,12 @@ cargo run --release --example play -- a.xdf b.xdf w3000 m0,0,1,10 m0,0,0,10 m3,-
 - `wasm/`: exports for the browser.
 - `web/`: the frontend. Audio plays through an AudioWorklet, or a ScriptProcessor outside HTTPS and localhost. English strings are in `web/i18n.js`.
 - `tests/`: frontend tests.
+- `bundle/`: software and fonts included on the public site.
 - `licenses/`: terms of the original code and libraries.
 
 ## License
 
-x68k-online-rs may be used, modified and redistributed free of charge for non-commercial purposes only. See [LICENSE](LICENSE).
+x68k-online-rs may be used, modified and redistributed free of charge for non-commercial purposes only. See [LICENSE](LICENSE). The software and fonts in `bundle/` are under their own terms.
 
 It is based on WinX68k (Keropi) by Kenjo, xkeropi by NONAKA Kimihiro, PX68K by hissorii, libretro/px68k-libretro and fmgen by cisc (Copyright (C) by cisc 1998, 2003). Credits and changes are listed in [NOTICE.md](NOTICE.md).
 
