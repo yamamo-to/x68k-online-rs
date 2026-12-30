@@ -28,7 +28,7 @@ async function unpack(file) {
     const meta = JSON.parse(new TextDecoder().decode(b.subarray(12, end)));
     return { meta, core: b.subarray(end) };
   } catch {
-    throw new Error(tr('x68k-rs のステートファイルではありません'));
+    throw new Error(tr('x68k-online-rs のステートファイルではありません'));
   }
 }
 

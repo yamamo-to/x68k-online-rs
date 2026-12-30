@@ -282,7 +282,7 @@ function insert(d, disk) {
 
 function setGame(g) {
   game = g;
-  document.title = g ? `${g.title} - x68k-rs` : 'x68k-rs';
+  document.title = g ? `${g.title} - x68k-online-rs` : 'x68k-online-rs';
   const url = new URL(location.href);
   if (g) url.searchParams.set('game', g.id);
   else url.searchParams.delete('game');

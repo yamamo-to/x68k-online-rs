@@ -42,8 +42,8 @@ export function showSetup(host) {
       loaded ? el('small', { className: 'loaded' }, loaded) : el('p', {}, ...SOURCES[id]())),
     chooser(loaded ? tr('変更') : tr('選ぶ'), accept, host.open, { 'aria-label': title }));
   $('setup-body').replaceChildren(
-    el('h2', {}, tr('x68k-rs へようこそ')),
-    note(tr('ブラウザで動く X68000 エミュレータです。ROM とディスクは同梱していないので、お手元のファイルを選んでください。')),
+    el('h2', {}, tr('x68k-online-rs へようこそ')),
+    note(tr('Rust と WebAssembly で作った、ブラウザで動く X68000 エミュレータです。ROM とディスクは同梱していないので、お手元のファイルを選んでください。')),
     el('ol', { className: 'steps' },
       step('ipl', tr('IPL ROM（128KB）'), host.roms.ipl, ''),
       step('cgrom', tr('CGROM（フォント、768KB）'), host.roms.cgrom, ''),
@@ -75,7 +75,7 @@ export function openAbout(host) {
   };
   const romRow = (name, loaded) => el('div', { className: 'row' }, el('strong', {}, name), el('span', { className: 'grow' }, loaded ?? tr('未設定')));
   openPanel(tr('このアプリについて'),
-    note(tr('x68k-rs は、px68k をもとに Rust で書き直した X68000 エミュレータです。')),
+    note(tr('x68k-online-rs は、px68k をもとに Rust で書き直し、WebAssembly で動く X68000 エミュレータです。')),
     el('h3', {}, 'ROM'),
     romRow('IPL ROM', host.roms.ipl),
     romRow('CGROM', host.roms.cgrom),

@@ -1,7 +1,7 @@
 # 出典とライセンス / Credits and licenses
 
-x68k-rs の利用条件は [LICENSE](LICENSE) にあります。非商用に限り、無償で利用・改変・再配布できます。
-The terms for x68k-rs are in [LICENSE](LICENSE). It may be used, modified and redistributed free of charge for non-commercial purposes only.
+x68k-online-rs の利用条件は [LICENSE](LICENSE) にあります。非商用に限り、無償で利用・改変・再配布できます。
+The terms for x68k-online-rs are in [LICENSE](LICENSE). It may be used, modified and redistributed free of charge for non-commercial purposes only.
 
 ## エミュレータ本体 / Emulator core
 
@@ -17,8 +17,8 @@ The terms for x68k-rs are in [LICENSE](LICENSE). It may be used, modified and re
 - **PX68K** by hissorii — https://github.com/hissorii/px68k
 - **px68k-libretro** by the libretro contributors — https://github.com/libretro/px68k-libretro
 
-px68k-libretro には GPL-2.0 の文書が付属していますが、GPL の表記があるのは CPU コア（c68k、cyclone）とステート保存の補助コードで、x68k-rs はこれらを移植していません。WinX68k と fmgen の非商用の条件に従い、x68k-rs は独自の利用条件で配布します。
-px68k-libretro ships a GPL-2.0 text, but GPL notices appear only on its CPU cores (c68k, cyclone) and save-state helper, none of which x68k-rs ports. Following the non-commercial terms of WinX68k and fmgen, x68k-rs is distributed under its own terms.
+px68k-libretro には GPL-2.0 の文書が付属していますが、GPL の表記があるのは CPU コア（c68k、cyclone）とステート保存の補助コードで、x68k-online-rs はこれらを移植していません。WinX68k と fmgen の非商用の条件に従い、x68k-online-rs は独自の利用条件で配布します。
+px68k-libretro ships a GPL-2.0 text, but GPL notices appear only on its CPU cores (c68k, cyclone) and save-state helper, none of which x68k-online-rs ports. Following the non-commercial terms of WinX68k and fmgen, x68k-online-rs is distributed under its own terms.
 
 ## FM 音源 / FM synthesis
 
@@ -55,5 +55,5 @@ The built core includes these libraries, used under the MIT license: [licenses/r
 IPL ROM、CGROM、Human68k、ゲームのディスクは含まれていません。利用者が正当に入手したものを使ってください。
 No IPL ROM, CGROM, Human68k or game disks are included. Please use copies you obtained legitimately.
 
-X68000 はシャープ株式会社の商標または製品名です。x68k-rs はシャープ株式会社とは関係ありません。
-X68000 is a trademark or product name of Sharp Corporation. x68k-rs is not affiliated with Sharp Corporation.
+X68000 はシャープ株式会社の商標または製品名です。x68k-online-rs はシャープ株式会社とは関係ありません。
+X68000 is a trademark or product name of Sharp Corporation. x68k-online-rs is not affiliated with Sharp Corporation.

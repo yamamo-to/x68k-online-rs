@@ -1,8 +1,10 @@
-# x68k-rs
+# x68k-online-rs
 
 [日本語](README.md) | English
 
-An X68000 emulator that runs in your browser. It is a Rust rewrite of [px68k-libretro](https://github.com/libretro/px68k-libretro), compiled to WebAssembly. The CPU is emulated by the [`m68k`](https://crates.io/crates/m68k) crate.
+An X68000 emulator built with Rust and WebAssembly that runs in your browser. It is a rewrite of [px68k-libretro](https://github.com/libretro/px68k-libretro). The CPU is emulated by the [`m68k`](https://crates.io/crates/m68k) crate.
+
+**[Try it in your browser](https://yamamo-to.github.io/x68k-online-rs/)**
 
 - Nothing to install. The ROMs and disks you choose stay in your browser and are never uploaded.
 - Supports graphics, sprites, FM synthesis, ADPCM, joysticks and the mouse.
@@ -151,8 +153,8 @@ cargo run --release --example play -- a.xdf b.xdf w3000 m0,0,1,10 m0,0,0,10 m3,-
 
 ## License
 
-x68k-rs may be used, modified and redistributed free of charge for non-commercial purposes only. See [LICENSE](LICENSE).
+x68k-online-rs may be used, modified and redistributed free of charge for non-commercial purposes only. See [LICENSE](LICENSE).
 
 It is based on WinX68k (Keropi) by Kenjo, xkeropi by NONAKA Kimihiro, PX68K by hissorii, libretro/px68k-libretro and fmgen by cisc (Copyright (C) by cisc 1998, 2003). Credits and changes are listed in [NOTICE.md](NOTICE.md).
 
-X68000 is a trademark or product name of Sharp Corporation. x68k-rs is not affiliated with Sharp Corporation.
+X68000 is a trademark or product name of Sharp Corporation. x68k-online-rs is not affiliated with Sharp Corporation.

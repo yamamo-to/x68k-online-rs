@@ -1,8 +1,10 @@
-# x68k-rs
+# x68k-online-rs
 
 日本語 | [English](README.en.md)
 
-ブラウザで動く X68000 エミュレータです。[px68k-libretro](https://github.com/libretro/px68k-libretro) の実装をもとに Rust で書き直し、WebAssembly として実行します。CPU には [`m68k`](https://crates.io/crates/m68k) クレートを使っています。
+Rust と WebAssembly で作った、ブラウザで動く X68000 エミュレータです。[px68k-libretro](https://github.com/libretro/px68k-libretro) の実装をもとに書き直しました。CPU には [`m68k`](https://crates.io/crates/m68k) クレートを使っています。
+
+**[ブラウザで試す](https://yamamo-to.github.io/x68k-online-rs/)**
 
 - インストール不要で、選んだ ROM やディスクはブラウザの中だけで使われます。サーバーには送信されません。
 - グラフィック、スプライト、FM 音源、ADPCM、ジョイスティック、マウスに対応しています。
@@ -153,6 +155,6 @@ cargo run --release --example play -- a.xdf b.xdf w3000 m0,0,1,10 m0,0,0,10 m3,-
 
 非商用に限り、無償で利用・改変・再配布できます。詳しくは [LICENSE](LICENSE) をご覧ください。
 
-x68k-rs は、けんじょ氏の WinX68k（けろぴー）、NONAKA Kimihiro 氏の xkeropi、hissorii 氏の PX68K、libretro/px68k-libretro、cisc 氏の fmgen（Copyright (C) by cisc 1998, 2003）をもとにしています。出典と改変内容は [NOTICE.md](NOTICE.md) にまとめています。
+x68k-online-rs は、けんじょ氏の WinX68k（けろぴー）、NONAKA Kimihiro 氏の xkeropi、hissorii 氏の PX68K、libretro/px68k-libretro、cisc 氏の fmgen（Copyright (C) by cisc 1998, 2003）をもとにしています。出典と改変内容は [NOTICE.md](NOTICE.md) にまとめています。
 
-X68000 はシャープ株式会社の商標または製品名です。x68k-rs はシャープ株式会社とは関係ありません。
+X68000 はシャープ株式会社の商標または製品名です。x68k-online-rs はシャープ株式会社とは関係ありません。
