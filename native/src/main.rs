@@ -778,42 +778,45 @@ struct Menu {
 }
 
 struct Input {
-    fds: Vec<i32>,
+    #[cfg(target_os = "linux")]
+    files: Vec<fs::File>,
     quit: bool,
     held: Vec<u16>,
 }
 
 impl Input {
     fn open() -> Self {
-        let mut fds = Vec::new();
-        let _ = &mut fds;
+        #[cfg(target_os = "linux")]
+        let mut files = Vec::new();
         #[cfg(target_os = "linux")]
         if let Ok(dir) = fs::read_dir("/dev/input") {
             for e in dir.flatten() {
                 let name = e.file_name();
                 let name = name.to_string_lossy();
                 if name.starts_with("event") {
-                    if let Ok(c) = std::ffi::CString::new(e.path().to_string_lossy().as_bytes()) {
-                        let fd = unsafe { libc_open(c.as_ptr()) };
-                        if fd >= 0 {
-                            fds.push(fd);
-                        }
+                    if let Ok(file) = open_input(&e.path()) {
+                        files.push(file);
                     }
                 }
             }
         }
-        Self { fds, quit: false, held: Vec::new() }
+        Self {
+            #[cfg(target_os = "linux")]
+            files,
+            quit: false,
+            held: Vec::new(),
+        }
     }
 
     fn poll(&mut self, machine: &mut Machine, keys: &mut Keyboard, pad: &mut Pad, paused: &mut bool, menu: &mut Menu, fast: &mut bool) {
         #[cfg(target_os = "linux")]
         {
-            let fds = self.fds.clone();
-            for fd in fds {
+            use std::io::Read;
+            let mut i = 0;
+            while i < self.files.len() {
                 loop {
                     let mut buf = [0u8; 24];
-                    let n = unsafe { libc_read(fd, buf.as_mut_ptr(), 24) };
-                    if n != 24 {
+                    if self.files[i].read(&mut buf).ok() != Some(24) {
                         break;
                     }
                     let kind = u16::from_le_bytes([buf[16], buf[17]]);
@@ -825,6 +828,7 @@ impl Input {
                         self.hat(machine, keys, pad, paused, menu, code, value);
                     }
                 }
+                i += 1;
             }
         }
         let _ = (machine, keys, pad, paused, menu, fast);
@@ -994,18 +998,8 @@ fn tap(machine: &mut Machine, code: u8) {
 }
 
 #[cfg(target_os = "linux")]
-unsafe fn libc_open(path: *const std::ffi::c_char) -> i32 {
-    unsafe extern "C" {
-        fn open(path: *const std::ffi::c_char, flags: i32) -> i32;
-    }
-    // O_RDONLY | O_NONBLOCK
-    unsafe { open(path, 0 | 0o4000) }
-}
-
-#[cfg(target_os = "linux")]
-unsafe fn libc_read(fd: i32, buf: *mut u8, n: usize) -> isize {
-    unsafe extern "C" {
-        fn read(fd: i32, buf: *mut u8, n: usize) -> isize;
-    }
-    unsafe { read(fd, buf, n) }
+fn open_input(path: &Path) -> std::io::Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    // O_NONBLOCK. OpenOptions already opens the device read-only.
+    fs::OpenOptions::new().read(true).custom_flags(0o4000).open(path)
 }
