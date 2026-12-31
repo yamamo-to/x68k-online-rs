@@ -10,6 +10,7 @@ pub mod irq;
 mod loader;
 pub mod mfp;
 pub mod rtc;
+pub mod sasi;
 pub mod scc;
 pub mod sound;
 mod state;
@@ -95,7 +96,21 @@ impl Machine {
     }
 
     fn has_disk(&self) -> bool {
-        self.bus.fdc.fdd.drives.iter().any(Option::is_some)
+        self.bus.fdc.fdd.drives.iter().any(Option::is_some) || self.bus.sasi.disk.is_some()
+    }
+
+    /// Attaches an HDF image as the SASI hard disk. Attach it before the
+    /// first frame. Returns false if the image is unusable.
+    pub fn attach_hdd(&mut self, image: Vec<u8>) -> bool {
+        let Some(disk) = sasi::HardDisk::new(image) else {
+            return false;
+        };
+        self.bus.sasi = Default::default();
+        self.bus.sasi.disk = Some(disk);
+        if self.since_reset == 0 {
+            self.loader.boot(true);
+        }
+        true
     }
 
     /// Turns fast loading on or off. While on, disk data moves faster than
@@ -331,6 +346,14 @@ impl Machine {
             if self.loader.on {
                 b.dma_hurry(FAST_DISK_BYTES - 1);
             }
+            if b.dma.ch[1].csr & 8 != 0 {
+                let n = if self.loader.on {
+                    sasi::FAST_BYTES
+                } else {
+                    sasi::BYTES
+                };
+                b.dma_hdd(n - 1);
+            }
 
             if count >= next {
                 self.end_line(clk_line);
@@ -359,7 +382,8 @@ impl Machine {
         self.frames += 1;
         self.since_reset = self.since_reset.saturating_add(1);
         let b = &mut self.bus;
-        let bytes = std::mem::take(&mut b.dma.moved);
+        let bytes =
+            std::mem::take(&mut b.dma.moved).saturating_add(std::mem::take(&mut b.sasi.moved));
         if self.loader.on {
             let audible = b.opm.audible() || (b.adpcm.playing() && b.dma.ch[3].csr & 8 != 0);
             let console = b.video.width == 768 && b.video.vc[2][1] & 0x5f == 0;

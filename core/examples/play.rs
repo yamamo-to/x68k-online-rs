@@ -6,6 +6,7 @@
 //! `m4,-2,1,30` move the mouse by (4, -2) every frame for 30 frames with
 //! buttons 1 held (left 1, right 2), `s:name` save name.ppm,
 //! `o1:name.xdf` write out the disk in drive 1,
+//! `h:name.hdf` write out the hard disk attached from `$X68K_HDD`,
 //! `a:name` start recording audio, `e` save it as name.wav.
 
 use std::fs;
@@ -47,6 +48,11 @@ fn main() {
         &load(&format!("{dir}/cgrom.dat")),
     )
     .unwrap();
+    let hdd = std::env::var("X68K_HDD").ok();
+    if let Some(f) = &hdd {
+        assert!(m.attach_hdd(load(f)));
+    }
+    m.set_fast_load(std::env::var_os("X68K_FAST_LOAD").is_some());
     let mut steps = &args[..];
     for d in 0..2 {
         if steps[0] != "-" {
@@ -81,6 +87,7 @@ fn main() {
                     wait(&mut m, &mut rec, 1);
                 }
             }
+            ("h", c) => fs::write(&c[1..], &m.bus.sasi.disk.as_ref().unwrap().data).unwrap(),
             ("o", c) => {
                 let (d, name) = c.split_once(':').unwrap();
                 let d: usize = d.parse().unwrap();

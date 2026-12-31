@@ -9,6 +9,7 @@ pub enum IocSource {
     #[default]
     Fdc,
     Fdd,
+    Hdd,
 }
 
 #[derive(Default, Debug)]
@@ -59,10 +60,19 @@ impl Irq {
         }
     }
 
+    pub fn hdd_int(&mut self) {
+        self.ioc_status |= 0x10;
+        if self.ioc_status & 8 != 0 {
+            self.ioc_source = IocSource::Hdd;
+            self.raise(1);
+        }
+    }
+
     pub fn ioc_ack(&mut self) -> u32 {
         match self.ioc_source {
             IocSource::Fdc => self.ioc_vector as u32,
             IocSource::Fdd => self.ioc_vector as u32 + 1,
+            IocSource::Hdd => self.ioc_vector as u32 + 2,
         }
     }
 

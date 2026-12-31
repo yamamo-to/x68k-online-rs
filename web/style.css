@@ -18,6 +18,7 @@ label.file:focus-within { outline: 2px solid var(--accent); }
 label.file.loaded { border-color: var(--accent); }
 button[aria-pressed="true"] { border-color: var(--accent); background: #24433a; }
 .drive { display: flex; gap: 2px; }
+#hdd { max-width: 220px; overflow: hidden; text-overflow: ellipsis; border-color: var(--accent); }
 #roms { display: flex; gap: 8px; }
 label.toggle { font-size: 13px; display: flex; gap: 5px; align-items: center; cursor: pointer; }
 .sound { display: flex; gap: 6px; align-items: center; }
@@ -117,3 +118,4 @@ pre.doc { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; ove
   body:has(#library:not([hidden])) footer { display: none; }
   .keys .bind { padding: 5px 4px; white-space: normal; }
 }
+.actions + .note { margin-top: 8px; }

@@ -276,6 +276,7 @@ impl Bus {
     fn dma_ready(&self, ch: usize) -> bool {
         match ch {
             0 => self.fdc.data_ready(),
+            1 => self.sasi.data_ready(),
             3 => true,
             _ => false,
         }
@@ -301,6 +302,17 @@ impl Bus {
                 return;
             }
             self.dma_exec(0);
+        }
+    }
+
+    /// Moves up to `n` bytes of a hard disk transfer.
+    pub fn dma_hdd(&mut self, n: u32) {
+        for _ in 0..n {
+            let c = &self.dma.ch[1];
+            if c.csr & 8 == 0 || c.ocr & 3 != 2 || !self.sasi.data_ready() {
+                return;
+            }
+            self.dma_exec(1);
         }
     }
 

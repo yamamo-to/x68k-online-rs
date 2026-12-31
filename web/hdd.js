@@ -1,0 +1,135 @@
+// Hard disk images kept in browser storage.
+// Each image has a record under `hdd:<id>`, its compressed original under
+// `hddb:<id>` and its changed chunks under `hddc:<id>/<index>`, so that
+// saving rewrites only what changed.
+
+import { store } from './store.js';
+import { gzip, gunzip, digest, byName } from './files.js';
+
+export const CHUNK = 16 << 10;
+
+const baseKey = (key) => `hddb:${key.slice(4)}`;
+const chunkKey = (key, i) => `hddc:${key.slice(4)}/${i}`;
+const chunkLen = (size, i) => Math.min(CHUNK, size - i * CHUNK);
+
+/** Splits records of a 4-byte index and a chunk into [index, bytes]. */
+export function splitChanges(b, size) {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), out = [];
+  for (let at = 0; at + 4 <= b.length;) {
+    const i = v.getUint32(at, true), n = chunkLen(size, i);
+    if (n <= 0 || at + 4 + n > b.length) break;
+    out.push([i, b.slice(at + 4, at + 4 + n)]);
+    at += 4 + n;
+  }
+  return out;
+}
+
+export function joinChanges(changes) {
+  const out = new Uint8Array(changes.reduce((n, [, c]) => n + 4 + c.length, 0));
+  const v = new DataView(out.buffer);
+  let at = 0;
+  for (const [i, c] of changes) {
+    v.setUint32(at, i, true);
+    out.set(c, at + 4);
+    at += 4 + c.length;
+  }
+  return out;
+}
+
+// An entry is { key, name, size, savedAt, blank, base, changes }.
+// `base` is the original image (null when blank); it and `changes` are
+// loaded on demand.
+const entry = (key, r) => ({ key, name: r.name, size: r.size, savedAt: r.at ?? 0, blank: !!r.blank, base: null, changes: null });
+const record = (h) => ({ name: h.name, size: h.size, at: h.savedAt, blank: h.blank });
+
+export async function listHdds() {
+  const keys = (await store.keys('disks').catch(() => [])).filter((k) => k.startsWith('hdd:'));
+  const found = await Promise.all(keys.map(async (k) => {
+    const r = await store.get('disks', k).catch(() => null);
+    return r && entry(k, r);
+  }));
+  return found.filter(Boolean).sort(byName);
+}
+
+export async function loadHdd(h) {
+  if (h.changes) return h;
+  const base = h.blank ? null : await gunzip(await store.get('disks', baseKey(h.key)), h.size);
+  const prefix = chunkKey(h.key, '');
+  const keys = (await store.keys('disks')).filter((k) => k.startsWith(prefix));
+  const changes = new Map();
+  await Promise.all(keys.map(async (k) => {
+    const i = Number(k.slice(prefix.length)), c = await store.get('disks', k);
+    if (c?.length === chunkLen(h.size, i)) changes.set(i, c);
+  }));
+  Object.assign(h, { base, changes });
+  return h;
+}
+
+/** Adds an image, or returns the one already kept. */
+export async function importHdd(list, { name, bytes }) {
+  const key = `hdd:${await digest(bytes)}`;
+  const known = list.find((h) => h.key === key);
+  if (known) return { hdd: await loadHdd(known), kept: Promise.resolve() };
+  const h = entry(key, { name, size: bytes.length });
+  Object.assign(h, { base: bytes, changes: new Map() });
+  return add(list, h, [[baseKey(key), await gzip(bytes)]]);
+}
+
+export function createHdd(list, size) {
+  let n = 1;
+  while (list.some((h) => h.name === `hdd${n}.hdf`)) n++;
+  const h = entry(`hdd:new-${Date.now().toString(36)}`, { name: `hdd${n}.hdf`, size, blank: true });
+  h.changes = new Map();
+  return add(list, h, []);
+}
+
+/** Lists a new image. `kept` settles once it is stored. */
+function add(list, h, puts) {
+  list.push(h);
+  list.sort(byName);
+  return { hdd: h, kept: store.batch('disks', [...puts, [h.key, record(h)]], []) };
+}
+
+export const baseOf = (h) => h.base ?? new Uint8Array(h.size);
+export const changesOf = (h) => joinChanges([...h.changes]);
+
+export function imageOf(h) {
+  const out = h.base ? h.base.slice() : new Uint8Array(h.size);
+  for (const [i, c] of h.changes) out.set(c, i * CHUNK);
+  return out;
+}
+
+function unchanged(h, i, c) {
+  const at = i * CHUNK;
+  if (!h.base) return c.every((v) => v === 0);
+  for (let k = 0; k < c.length; k++) if (c[k] !== h.base[at + k]) return false;
+  return true;
+}
+
+/** Records chunks written by the machine. */
+export function saveHdd(h, bytes) {
+  const puts = [], dels = [];
+  for (const [i, c] of splitChanges(bytes, h.size)) {
+    if (unchanged(h, i, c)) {
+      if (h.changes.delete(i)) dels.push(chunkKey(h.key, i));
+    } else {
+      h.changes.set(i, c);
+      puts.push([chunkKey(h.key, i), c]);
+    }
+  }
+  if (!puts.length && !dels.length) return Promise.resolve();
+  h.savedAt = h.changes.size ? Date.now() : 0;
+  puts.push([h.key, record(h)]);
+  return store.batch('disks', puts, dels);
+}
+
+async function clearChanges(h, drop) {
+  const prefix = chunkKey(h.key, '');
+  const keys = (await store.keys('disks')).filter((k) => k.startsWith(prefix));
+  h.savedAt = 0;
+  if (h.changes) h.changes = new Map();
+  return drop ? store.batch('disks', [], [...keys, h.key, baseKey(h.key)]) : store.batch('disks', [[h.key, record(h)]], keys);
+}
+
+export const revertHdd = (h) => clearChanges(h, false);
+export const deleteHdd = (h) => clearChanges(h, true);

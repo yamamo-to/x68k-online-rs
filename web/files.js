@@ -4,8 +4,11 @@ import { tr } from './i18n.js';
 import { isLzh, lzhEntries, lzhExtract } from './lzh.js';
 
 export const DISK_EXT = /\.(xdf|hdm|2hd|dim|d88|d68|88d)$/i;
+export const HDD_EXT = /\.hdf$/i;
+export const ANY_DISK_EXT = /\.(xdf|hdm|2hd|dim|d88|d68|88d|hdf)$/i;
 export const ROM_EXT = /^(ipl|cg)[\w-]*\.(dat|rom|bin|tmp)$/i;
 const MAX_ENTRY = 4 << 20;
+const maxEntry = (name) => (HDD_EXT.test(name) ? 64 << 20 : MAX_ENTRY);
 
 export const isZip = (b) => b[0] === 0x50 && b[1] === 0x4b && b[2] === 3 && b[3] === 4;
 
@@ -53,7 +56,7 @@ export async function unpack(bytes, want) {
     const name = path.split('/').pop();
     if (!want.test(name)) return [];
     let data = null;
-    if (e.size <= MAX_ENTRY) {
+    if (e.size <= maxEntry(name)) {
       try { data = lzhExtract(e); } catch { throw broken(); }
     }
     return [{ name, path, bytes: data }];
@@ -79,13 +82,13 @@ export async function unzip(bytes, want) {
     at += 46 + nameLen + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
     const name = path.split('/').pop();
     if (!want.test(name) || name.startsWith('._') || path.startsWith('__MACOSX')) continue;
-    if (size > MAX_ENTRY || (method !== 0 && method !== 8) || flags & 1) {
+    if (size > maxEntry(name) || (method !== 0 && method !== 8) || flags & 1) {
       files.push({ name, path, bytes: null });
       continue;
     }
     const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
     const data = bytes.subarray(start, start + packed);
-    const out = method === 0 ? data.slice() : await pipe(data, new DecompressionStream('deflate-raw'), MAX_ENTRY);
+    const out = method === 0 ? data.slice() : await pipe(data, new DecompressionStream('deflate-raw'), maxEntry(name));
     files.push({ name, path, bytes: out });
   }
   return files;

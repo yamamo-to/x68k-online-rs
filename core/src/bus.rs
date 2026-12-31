@@ -61,6 +61,10 @@ pub struct Bus {
     pub video: Video,
     pub dma: Dmac,
     pub fdc: Fdc,
+    /// Saved apart from the bus, so that states without a hard disk keep
+    /// their old layout.
+    #[serde(skip)]
+    pub sasi: crate::sasi::Sasi,
     pub scc: Scc,
     pub opm: Opm,
     pub adpcm: Adpcm,
@@ -107,6 +111,7 @@ impl Bus {
             video: Video::default(),
             dma: Dmac::default(),
             fdc: Fdc::default(),
+            sasi: Default::default(),
             scc: Scc::default(),
             opm: Opm::default(),
             adpcm: Adpcm::default(),
@@ -148,6 +153,8 @@ impl Bus {
         new.font = std::mem::take(&mut self.font);
         new.scsi = std::mem::take(&mut self.scsi);
         new.joy = self.joy;
+        new.sasi = std::mem::take(&mut self.sasi);
+        new.sasi.reset();
         new.scc.take_mouse(&mut self.scc);
         new.mixer.enabled = self.mixer.enabled;
         *self = new;
@@ -161,6 +168,7 @@ impl Bus {
         self.dma = Dmac::default();
         self.mfp.reset();
         self.fdc.reset();
+        self.sasi.reset();
         self.irq = Irq::default();
         self.scc.reset();
         self.pia_c = 0x0b;
@@ -208,7 +216,8 @@ impl Bus {
             0x40 => self.video.crtc_read(a),
             0x41 => self.video.vctrl_read(a),
             0x42 => self.dma.read(a),
-            0x43 | 0x46 | 0x4b | 0x4f => 0,
+            0x43 | 0x46 | 0x4f => 0,
+            0x4b => self.sasi.read(a, &mut self.irq),
             0x44 => {
                 let g = if a == 0xe88001 {
                     self.video.gpip(self.icount)
@@ -306,7 +315,8 @@ impl Bus {
             0x40 => self.video.crtc_write(a, v),
             0x41 => self.video.vctrl_write(a, v),
             0x42 => self.dma_write(a, v),
-            0x43 | 0x46 | 0x4b | 0x4f | 0x50 => {}
+            0x43 | 0x46 | 0x4f | 0x50 => {}
+            0x4b => self.sasi.write(a, v, &mut self.irq),
             0x44 => self.mfp.write(a, v, &mut self.irq),
             0x45 => self.rtc.write(a, v),
             0x47 => match a & 0xf {

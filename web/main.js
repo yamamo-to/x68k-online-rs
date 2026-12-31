@@ -7,10 +7,11 @@ import { ACTIONS, bindings, keyAction, pads, padBits, padHeld, normalize } from 
 import { openControls } from './controls.js';
 import { Mouse, modeFor, saveMode } from './mouse.js';
 import { store, pref, setPref } from './store.js';
-import { DISK_EXT, ROM_EXT, isArchive, unpack, byName, digest, download } from './files.js';
+import { DISK_EXT, HDD_EXT, ANY_DISK_EXT, ROM_EXT, isArchive, unpack, byName, digest, download } from './files.js';
 import { CGROM_SIZE, initFonts, openFonts, currentFont, hasFonts, forgetFont } from './fonts.js';
 import { games, ipl as listedIpl, loadGames, showLibrary } from './library.js';
 import { openStates } from './states.js';
+import { listHdds, loadHdd, importHdd, createHdd, baseOf, changesOf, imageOf, saveHdd, revertHdd, deleteHdd } from './hdd.js';
 import { $, el, button, confirmButton, note, openPanel, closePanel, panelOpen, when } from './ui.js';
 
 const canvas = $('screen');
@@ -28,6 +29,8 @@ let font = null; // Replacement CGROM, or null for the base one.
 let set = [];
 let game = null; // Library entry being played.
 const disks = [null, null];
+// Hard disks kept in the browser, and the one attached.
+let hdds = [], hdd = null;
 // Frames left before a swapped disk goes in, so software notices the eject.
 const swapWait = [0, 0];
 const SWAP_FRAMES = 30;
@@ -75,7 +78,7 @@ function refreshSetup() {
   if (!show) return;
   showSetup({
     roms: { ipl: romNames.ipl, cgrom: font ? currentFont().label : romNames.cgrom },
-    disk: disks.filter(Boolean).map((d) => d.name).join(', '),
+    disk: [...disks, hdd].filter(Boolean).map((d) => d.name).join(', '),
     canStart: canStart(), accept: $('disk0').accept,
     open: (files) => openFiles(0, files), start: () => start(),
   });
@@ -93,7 +96,7 @@ function acceptRom(kind, bytes, name) {
   return true;
 }
 
-const romKind = (f) => (f.bytes && Object.keys(sizes).find((k) => f.bytes.length === sizes[k] && !DISK_EXT.test(f.name))) || null;
+const romKind = (f) => (f.bytes && Object.keys(sizes).find((k) => f.bytes.length === sizes[k] && !ANY_DISK_EXT.test(f.name))) || null;
 
 // With several IPL ROMs in one archive, prefer the standard one.
 const romRank = (f) => (/^(iplrom|cgrom)\.(dat|rom|bin)$/i.test(f.name) ? 0 : /30/.test(f.name) ? 2 : 1);
@@ -148,11 +151,11 @@ function supported(bytes) {
 }
 
 /** Expands archives and orders the disks inside. */
-async function expand(files) {
+async function expand(files, want = ANY_DISK_EXT) {
   const out = [];
   for (const f of files) {
     if (isArchive(f.bytes)) {
-      const inner = (await unpack(f.bytes, DISK_EXT)).sort(byName);
+      const inner = (await unpack(f.bytes, want)).sort(byName);
       if (!inner.length) {
         // HUMAN302.LZH holds loose files; the disk image is in HUMN302I.LZH.
         if (/^human302\.lzh$/i.test(f.name)) throw new Error(tr('HUMAN302.LZH にはディスクイメージが入っていません。HUMN302I.LZH を選んでください'));
@@ -228,10 +231,132 @@ async function deleteBlank(disk) {
   openDisks();
 }
 
+// ---- Hard disks ----
+
+// Each game remembers its own hard disk; local files share one.
+const hddPref = (g = game) => (g ? `hdd:game:${g.id}` : 'hdd');
+const isHdd = (f) => HDD_EXT.test(f.name) && !!f.bytes && !!x.x68k_hdd_supported(f.bytes.length);
+
+function showHdd() {
+  $('hdd').hidden = !hdd;
+  $('hdd').textContent = $('hdd').title = hdd ? tr('HDD: {0}', hdd.name) : '';
+  refreshSetup();
+}
+
+async function rememberedHdd(g) {
+  const h = hdds.find((e) => e.key === pref(hddPref(g), ''));
+  return h ? loadHdd(h).catch(() => null) : null;
+}
+
+function useHdd(h) {
+  hdd = h;
+  setPref(hddPref(), h?.key ?? '');
+  showHdd();
+}
+
+function mountHdd() {
+  if (!hdd) return;
+  stage(baseOf(hdd));
+  x.x68k_attach_hdd();
+  stage(changesOf(hdd));
+  x.x68k_hdd_apply();
+}
+
+/** Attaches `h`, or detaches with null. The machine sees it only at boot. */
+async function attachHdd(h, message) {
+  try {
+    if (h) await loadHdd(h);
+  } catch (err) {
+    openDisks(tr('{0} を読み込めませんでした', h.name));
+    return;
+  }
+  await flushDisks();
+  useHdd(h);
+  if (running) {
+    closePanel();
+    start(true);
+    notify(message ?? (h ? tr('{0} を接続して再起動しました', h.name) : tr('ハードディスクを外して再起動しました')));
+  } else {
+    openDisks(message);
+  }
+}
+
+async function addHdd(f) {
+  const { hdd: h, kept } = await importHdd(hdds, f);
+  await kept.catch(saveFailed);
+  return h;
+}
+
+async function newHdd() {
+  const { hdd: h, kept } = createHdd(hdds, x.x68k_hdd_blank_size());
+  await kept.catch(saveFailed);
+  await attachHdd(h, tr('{0} を接続しました。FORMAT.X で準備してください', h.name));
+}
+
+async function pickHdd(f) {
+  try {
+    const all = await expand([{ name: f.name, bytes: await read(f) }]);
+    const found = all.find(isHdd);
+    if (!found) { openDisks(tr('{0} は SASI のハードディスク（.hdf、64MB まで）ではありません', all[0].name)); return; }
+    await attachHdd(await addHdd(found));
+  } catch (err) {
+    openDisks(err.message);
+  }
+}
+
+async function changeHdd(h, op) {
+  await flushDisks();
+  await op(h).catch(saveFailed);
+  if (op === deleteHdd) {
+    hdds = hdds.filter((e) => e !== h);
+    if (h === hdd) { await attachHdd(null); return; }
+  } else if (h === hdd && running) {
+    await attachHdd(h, tr('{0} を元に戻して再起動しました', h.name));
+    return;
+  }
+  openDisks();
+}
+
+function hddSection() {
+  const input = el('input', { type: 'file', id: 'hdd-file', accept: '.hdf,.HDF,.zip,.ZIP,.lzh,.LZH,.lha,.LHA' });
+  input.onchange = () => {
+    const f = input.files[0];
+    input.value = '';
+    if (f) pickHdd(f);
+  };
+  const rows = hdds.map((h, i) => el('div', { className: 'disk', 'data-hdd': i },
+    el('strong', {}, h.name),
+    el('small', {}, [`${Math.round(h.size / (1 << 20))}MB`, h === hdd ? tr('接続中') : tr('未接続'),
+      h.savedAt ? tr('{0} に保存', when(h.savedAt)) : tr('書き込みなし')].join(tr('　／　'))),
+    el('div', { className: 'row' },
+      h === hdd ? button(tr('外す'), () => attachHdd(null)) : button(tr('接続'), () => attachHdd(h)),
+      button(tr('書き出す'), async () => {
+        try { download(imageOf(await loadHdd(h)), h.name); } catch { openDisks(tr('{0} を読み込めませんでした', h.name)); }
+      }, { title: tr('ディスクイメージをファイルに保存') }),
+      !h.blank && h.savedAt ? confirmButton(tr('元に戻す'), tr('書き込みを消す'), () => changeHdd(h, revertHdd)) : null,
+      confirmButton(tr('削除'), tr('本当に削除する'), () => changeHdd(h, deleteHdd)))));
+  return [
+    el('h3', {}, tr('ハードディスク')),
+    ...rows,
+    el('div', { className: 'actions' },
+      el('label', { className: 'file' }, tr('HDF を開く'), input),
+      button(tr('空のハードディスクを作る'), (e) => { e.currentTarget.disabled = true; newHdd(); }, { id: 'new-hdd' })),
+    note(tr('SASI のハードディスク（.hdf）を 1 台接続できます。実行中に接続や取り外しをすると再起動します。フロッピーが入っていなければ、ハードディスクから起動します。')),
+    note(tr('空のハードディスクは 40MB です。Human68k で FORMAT.X を実行し、「ハードディスク」の「装置初期化」で 40M を選んでから「領域確保」をしてください。')),
+  ];
+}
+
+function flushHdd() {
+  if (!hdd || !x.x68k_hdd_dirty()) return Promise.resolve();
+  const op = saveHdd(hdd, output(x.x68k_hdd_changes())).catch(saveFailed);
+  x.x68k_release_output();
+  return op;
+}
+
 /** Copies disks written by the machine back to browser storage. */
 function flushDisks() {
   if (!running) return Promise.resolve();
-  const ops = [];
+  const ops = [flushHdd()];
   for (const d of [0, 1]) {
     if (!disks[d] || swapWait[d]) continue;
     const dirty = x.x68k_disk_dirty(d);
@@ -301,16 +426,21 @@ async function openFiles(d, list) {
     const rest = await takeRoms(files);
     if (!rest.length) return;
     const all = await expand(rest);
-    const good = all.filter((f) => supported(f.bytes));
-    const bad = all.filter((f) => !good.includes(f));
-    if (good.length) {
+    const good = all.filter((f) => !HDD_EXT.test(f.name) && supported(f.bytes));
+    const hard = all.find(isHdd);
+    const bad = all.filter((f) => !good.includes(f) && !isHdd(f));
+    if (good.length || hard) {
       flushDisks();
       const fresh = !running || d === 0;
+      const added = hard && await addHdd(hard);
       if (fresh && (game || !running)) {
         for (const i of [0, 1]) eject(i);
         set = [];
+        const left = !!game;
         setGame(null);
+        if (!added && left) { hdd = await rememberedHdd(null); showHdd(); }
       }
+      if (added) useHdd(added);
       const made = [];
       for (const f of good) {
         const disk = await makeDisk(f);
@@ -321,10 +451,15 @@ async function openFiles(d, list) {
       if (fresh) await loadBlanks();
       hideLibrary();
       ready();
-      if (made.some((m) => m.savedAt)) notify(tr('前回保存したディスクを読み込みました'));
+      if (added && running) {
+        start(true);
+        notify(tr('{0} を接続して再起動しました', added.name));
+      }
+      if (made.some((m) => m.savedAt) || added?.savedAt) notify(tr('前回保存したディスクを読み込みました'));
       if (running) canvas.focus();
     }
-    if (bad.length) status(tr('{0} は対応していない形式です（XDF・HDM・DIM・D88・ZIP・LZH に対応）', bad[0].name), true);
+    if (!bad.length) return true;
+    if (bad.length) status(tr('{0} は対応していない形式です（XDF・HDM・DIM・D88・HDF・ZIP・LZH に対応）', bad[0].name), true);
   } catch (err) {
     status(err.message, true);
   }
@@ -345,7 +480,7 @@ async function launch(g) {
   try {
     const files = (await Promise.all(g.disks.map(async (d) => {
       const name = decodeURIComponent(new URL(d.url).pathname.split('/').pop());
-      return (await expand([{ name, bytes: await fetchBytes(d.url) }])).map((f) => ({ ...f, from: d }));
+      return (await expand([{ name, bytes: await fetchBytes(d.url) }], DISK_EXT)).map((f) => ({ ...f, from: d }));
     }))).flat();
     const bad = files.find((f) => !supported(f.bytes));
     if (bad) throw new Error(tr('{0} は対応していない形式です', bad.name));
@@ -353,8 +488,11 @@ async function launch(g) {
     const prefix = `game:${g.id}`;
     const made = await Promise.all(files.map((f) => makeDisk(f, prefix)));
     made.forEach((disk, i) => { disk.from = files[i].from; });
+    const attached = await rememberedHdd(g);
     set = made;
     setGame(g);
+    hdd = attached;
+    showHdd();
     for (const d of [0, 1]) { disks[d] = set[d] ?? null; showDrive(d); }
     await loadBlanks();
     hideLibrary();
@@ -411,18 +549,19 @@ function openDisks(message) {
     el('div', { className: 'actions' },
       button(tr('空のディスクを作る'), (e) => { e.currentTarget.disabled = true; createBlank(); }, { id: 'new-disk' }),
       wipe),
-    note(tr('空のディスクはフォーマット済みで、セーブ用のユーザーディスクに使えます。作ったディスクは「最初からやり直す」でも残ります。')));
+    note(tr('空のディスクはフォーマット済みで、セーブ用のユーザーディスクに使えます。作ったディスクは「最初からやり直す」でも残ります。')),
+    ...hddSection());
 }
 
 // ---- Save states ----
 
-const stateErrors = () => ['', tr('対応していない形式のステートです'), tr('別の IPL ROM で保存されたステートです'), tr('ステートが壊れているか、古い版で保存されています')];
+const stateErrors = () => ['', tr('対応していない形式のステートです'), tr('別の IPL ROM で保存されたステートです'), tr('ステートが壊れているか、古い版で保存されています'), tr('保存したときと同じハードディスクを接続してください')];
 
 function stateHost() {
   const first = set.find((d) => !d.blank) ?? set[0] ?? disks[0];
   return {
-    group: game ? `game:${game.id}` : first?.key ?? 'none',
-    title: game?.title ?? first?.name.replace(/\.[^.]+$/, '') ?? 'x68000',
+    group: hdd ? (game ? `game:${game.id}/${hdd.key}` : hdd.key) : game ? `game:${game.id}` : first?.key ?? 'none',
+    title: game?.title ?? (hdd ?? first)?.name.replace(/\.[^.]+$/, '') ?? 'x68000',
     done: notify,
     capture() {
       flushDisks();
@@ -430,19 +569,22 @@ function stateHost() {
       const t = el('canvas', { width: 192, height: 144 });
       t.getContext('2d').drawImage(canvas, 0, 0, 192, 144);
       return {
-        meta: { game: game?.id ?? null, disks: disks.map((k) => k && { key: k.key, name: k.name }) },
+        meta: { game: game?.id ?? null, disks: disks.map((k) => k && { key: k.key, name: k.name }), ...(hdd && { hdd: { key: hdd.key, name: hdd.name } }) },
         core: output(x.x68k_save_state()),
         thumb: t.toDataURL('image/jpeg', 0.8),
       };
     },
     async restore(meta, core) {
       await flushDisks();
+      // Hard disks created here start out identical, so compare their keys.
+      if (meta.hdd && meta.hdd.key !== hdd?.key) throw new Error(tr('先にハードディスク {0} を接続してください', String(meta.hdd.name)));
+      if (!meta.hdd && hdd) throw new Error(tr('このステートを読み込むには、ハードディスクを外してください'));
       stage(core);
       const r = x.x68k_load_state();
       if (r) throw new Error(stateErrors()[r]);
       clearInput();
       audio.flush();
-      const ops = [];
+      const ops = [flushHdd()];
       for (const d of [0, 1]) {
         swapWait[d] = 0;
         disks[d] = null;
@@ -525,6 +667,7 @@ function start(discard = false) {
   }
   x.x68k_set_fast_load(fastLoad ? 1 : 0);
   disks.forEach((disk, d) => { swapWait[d] = 0; if (disk) mount(d); });
+  mountHdd();
   clearInput();
   setFast(false);
   audioOn = false;
@@ -733,7 +876,7 @@ async function openLibrary() {
   if (config.bundled) {
     $('library-more').replaceChildren(...libraryFooter({
       accept: $('disk0').accept,
-      open: async (files) => { await openFiles(0, files); if (!running && canStart() && disks[0]) start(); },
+      open: async (files) => { if (await openFiles(0, files) && !running && canStart() && (disks[0] || hdd)) start(); },
     }));
     $('close-library').hidden = !running;
   }
@@ -764,6 +907,7 @@ $('library').addEventListener('keydown', (e) => { if (e.code === 'Escape' && run
 const panel = (id, open) => { $(id).onclick = () => { releaseAll(); open(); }; };
 panel('open-states', () => openStates(stateHost()));
 panel('open-disks', openDisks);
+panel('hdd', openDisks);
 panel('open-keys', () => openControls(hint));
 const about = () => openAbout({
   roms: { ipl: romNames.ipl, cgrom: romNames.cgrom ?? (font ? currentFont().label : null) }, ownRoms, savedRoms,
@@ -857,6 +1001,7 @@ function relabel() {
     $('library').setAttribute('aria-label', tr('ソフト一覧'));
   }
   for (const d of [0, 1]) showDrive(d);
+  showHdd();
   showFont();
   showFullscreen();
   hint();
@@ -890,9 +1035,9 @@ addEventListener('drop', async (e) => {
   e.preventDefault();
   document.body.classList.remove('dragging');
   if (panelOpen()) return;
-  const before = disks[0], could = canStart();
+  const before = disks[0], beforeHdd = hdd, could = canStart();
   await openFiles(0, e.dataTransfer.files);
-  if (!running && canStart() && disks[0] && (disks[0] !== before || !could)) start();
+  if (!running && canStart() && (disks[0] || hdd) && (disks[0] !== before || hdd !== beforeHdd || !could)) start();
 });
 
 addEventListener('pagehide', flushDisks);
@@ -905,6 +1050,9 @@ try {
   ready();
   showDrive(0);
   await loadBlanks();
+  hdds = await listHdds();
+  hdd = await rememberedHdd(null);
+  showHdd();
   const listing = config.media ? loadGames() : null;
   if (config.bundled) await listing;
   const served = await Promise.all([['ipl', 'iplrom.dat'], ['cgrom', 'cgrom.dat']].map(async ([kind, name]) => {

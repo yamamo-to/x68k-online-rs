@@ -208,7 +208,8 @@ pub extern "C" fn x68k_save_state() -> usize {
 }
 
 /// Loads the staged state. Returns 0 on success, 1 for an unknown format,
-/// 2 for a state from another IPL ROM, 3 for corrupt data.
+/// 2 for a state from another IPL ROM, 3 for corrupt data, 4 for a state
+/// saved with a different hard disk.
 #[unsafe(no_mangle)]
 pub extern "C" fn x68k_load_state() -> u32 {
     use x68k_core::StateError::*;
@@ -218,6 +219,7 @@ pub extern "C" fn x68k_load_state() -> u32 {
             Some(Ok(())) => 0,
             Some(Err(Format)) => 1,
             Some(Err(OtherRom)) => 2,
+            Some(Err(OtherDisk)) => 4,
             _ => 3,
         }
     })
@@ -272,4 +274,64 @@ pub extern "C" fn x68k_hurrying() -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn x68k_skip_frame() {
     machine(Machine::skip_frame)
+}
+
+/// Attaches the staged HDF image as the hard disk.
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_attach_hdd() -> u32 {
+    with(|s| {
+        let data = std::mem::take(&mut s.staging);
+        s.machine.as_mut().is_some_and(|m| m.attach_hdd(data)) as u32
+    })
+}
+
+/// Size of a newly created hard disk.
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_hdd_blank_size() -> usize {
+    x68k_core::sasi::BLANK_SIZE
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_hdd_supported(len: usize) -> u32 {
+    x68k_core::sasi::is_supported(len) as u32
+}
+
+/// Applies the staged changes to the hard disk without marking them dirty.
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_hdd_apply() -> u32 {
+    with(|s| {
+        let data = std::mem::take(&mut s.staging);
+        let Some(d) = s.machine.as_mut().and_then(|m| m.bus.sasi.disk.as_mut()) else {
+            return 0;
+        };
+        let Some(c) = x68k_core::sasi::decode(&data, d.data.len()) else {
+            return 0;
+        };
+        d.set_changes(&c, false);
+        1
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_hdd_dirty() -> u32 {
+    machine(|m| m.bus.sasi.disk.as_ref().is_some_and(|d| d.is_dirty()) as u32)
+}
+
+/// Chunks written since the last call, as 4-byte indices and contents.
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_hdd_changes() -> usize {
+    output(|m| {
+        m.bus
+            .sasi
+            .disk
+            .as_mut()
+            .map(|d| x68k_core::sasi::encode(&d.take_pending()))
+            .unwrap_or_default()
+    })
+}
+
+/// Frees the output buffer after a large transfer.
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_release_output() {
+    with(|s| s.out = Vec::new())
 }

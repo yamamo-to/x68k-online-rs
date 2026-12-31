@@ -58,14 +58,17 @@ Symbols are sent by the character you type, so both US and JIS layouts work. If 
 - Supported disk images are XDF (`.xdf`, `.hdm`, `.2hd`), DIM and D88 (`.d88`, `.d68`, `.88d`), plain or inside ZIP and LZH archives. You can drop them onto the page. Choosing several disks for drive 0 fills drives 0 and 1 in name order.
 - **Disks** swaps disks and exports them to files. Anything a game writes is saved in your browser and loaded the next time you open that disk. **Start over** erases those saves.
 - **New blank disk** in the same panel creates a formatted 2HD disk for saving and inserts it into a free drive. These disks are kept per game (shared among disks you open yourself) and survive **Start over**. Remove them with **Delete**.
-- **States** keeps up to five snapshots per game. Snapshots can be exported to and loaded from `.x68state` files. Loading one also restores the disk contents.
+- Under **Hard disks** in the same panel, you can attach one SASI hard disk (`.hdf`, up to 64 MB). Choosing one with a drive button or dropping it onto the page attaches it too. Attaching or detaching one while running restarts the machine. With no floppy inserted, it boots from the hard disk.
+- Hard disks and anything written to them are kept in your browser. Each game remembers which one is attached. **Export** saves one to a file, and **Revert** restores the contents it had when opened.
+- **New blank hard disk** creates an unformatted 40 MB disk. Run `FORMAT` in Human68k and choose the second item (hard disk). Initialize the drive at 40M with the fourth item, then create a partition with the first.
+- **States** keeps up to five snapshots per game. Snapshots can be exported to and loaded from `.x68state` files. Loading one also restores the disk contents. A state saved with a hard disk loads only while the same hard disk is attached.
 - **Controls** changes the keys and gamepad buttons used for the joystick, and assigns X68000 keys to any key.
 - Up to two gamepads work. By default the bottom and top buttons are button 1, the right and left buttons are button 2, and Start is Enter.
 - **Keys as joystick** turns the arrow keys and Z / X into joystick input.
 - With **Mouse: on**, click the screen to capture the mouse and press Esc to release it. On touch screens, drag to move, tap to click and tap with two fingers to right-click.
 - **Mouse: keys/gamepad** moves the pointer with the joystick controls. Button 1 is left click and button 2 is right click. The mouse mode is remembered per game, and its speed is set under **Controls**.
 - Sound starts when you press **Start**. Use **Mute** and the slider to adjust it.
-- Disk loading is sped up automatically. Transfers run faster, and silent loading is fast-forwarded. The machine keeps its normal pace while music plays or a key is held. If a program misbehaves, turn off **Speed up loading automatically** under **Disks**.
+- Floppy and hard disk loading is sped up automatically. Transfers run faster, and silent loading is fast-forwarded. The machine keeps its normal pace while music plays or a key is held. If a program misbehaves, turn off **Speed up loading automatically** under **Disks**.
 - **Fast forward** speeds up execution at any time. Sound is off while it is active.
 - Choose the aspect ratio (4:3, native or stretch) or go fullscreen.
 - The language follows your browser. Switch it with the button at the bottom, or add `?lang=en` or `?lang=ja` to the URL.
@@ -73,11 +76,11 @@ Symbols are sent by the character you type, so both US and JIS layouts work. If 
 
 ## What is emulated
 
-CPU, memory, interrupts, MFP, RTC, DMA, floppy drives (XDF, DIM, D88), keyboard, two-button joysticks and mouse.
+CPU, memory, interrupts, MFP, RTC, DMA, floppy drives (XDF, DIM, D88), one SASI hard disk (HDF), keyboard, two-button joysticks and mouse.
 Text, graphics (16, 256 and 65536 colors), sprites and background layers are composed per scanline, including special priority and translucency.
 FM synthesis (YM2151, 8 channels) and ADPCM (MSM6258) play at 44.1 kHz in stereo, with the same balance as px68k's defaults.
 About 40 disk sets and the hardware tests bundled with XEiJ were compared against px68k, and no differences in behavior were found.
-MIDI, the Mercury Unit and hard disks are not supported. Only the first disk of a multi-disk D88 file is loaded.
+MIDI, the Mercury Unit and SCSI hard disks are not supported. Only the first disk of a multi-disk D88 file is loaded.
 
 Differences from px68k:
 
@@ -85,7 +88,8 @@ Differences from px68k:
 - The DC offset is removed from ADPCM output. In px68k some games leave the waveform shifted to one side, which can cause clipping.
 - Large mouse movements are delivered in steps, and short clicks are not lost.
 - With fast loading off, booting takes about 2–4% longer than in px68k. CPU cycles that run past the end of a time slice are counted, so slightly fewer disk transfers happen per frame.
-- Save states include the contents of inserted disks. The format is custom, and older states stop working when the core's internal layout changes.
+- Even with fast loading off, the hard disk transfers about 300 KB/s, roughly six times the speed of px68k. Format commands erase the affected area.
+- Save states include the contents of inserted disks. For a hard disk, they hold only the parts that differ from the original image. The format is custom, and older states stop working when the core's internal layout changes.
 
 ## Building
 
@@ -140,15 +144,18 @@ cargo run --release --example play -- a.xdf b.xdf w600 k1d j20:10 w300 s:out
 cargo run --release --example play -- a.xdf - w1500 a:out w600 e
 # Mouse input (m: x,y movement per frame, buttons, frames) and disk export (o)
 cargo run --release --example play -- a.xdf b.xdf w3000 m0,0,1,10 m0,0,0,10 m3,-2,0,30 o1:out.xdf
+# Boot from a hard disk and export its contents (h)
+X68K_HDD=hdd.hdf cargo run --release --example play -- - - w1200 s:out h:out.hdf
 ```
 
 - `core/tests/timing.rs`: frame length, MFP, RTC and OPM timers, vertical sync and raster interrupts, keyboard and DMA speed, joystick, mouse and more. No real ROMs needed.
 - `core/tests/render.rs`: graphics in every color depth, scrolling, sprites, background layers, priority, special priority and translucency.
 - `core/tests/audio.rs`: sample counts, FM pitch, panning, volume, envelopes and agreement with the original fmgen, and ADPCM speed, panning and DC removal.
 - `core/tests/disk.rs`: DIM and D88 loading, D88 error flags and formatting, and export of written disks.
+- `core/tests/sasi.rs`: SASI hard disk reads and writes, errors and interrupts, transfer speed, and save states.
 - `core/tests/loader.rs`: transfer speed of fast loading and when hurrying is allowed.
 - `core/tests/state.rs`: identical execution after loading a state, and rejection of damaged states.
-- `core/tests/boot.rs`: Human68k boot, keyboard input, waiting with no disk, reset, and writes to blank and D88 disks. Skipped unless `media/` has `iplrom.dat`, `cgrom.dat` and a Human68k `disk.xdf`.
+- `core/tests/boot.rs`: Human68k boot, keyboard input, waiting with no disk, reset, writes to blank and D88 disks, and formatting and booting a hard disk. Skipped unless `media/` has `iplrom.dat`, `cgrom.dat` and a Human68k `disk.xdf`.
 - `core/tests/games.rs`: checks mouse control in SX-Window (`media/disks/sx-window/disk.xdf`) and plays games following the steps in `media/games/*.txt`. Steps cover waiting, key and joystick input, and checks of colors, sound and disk writes. The format is described at the top of the file. Tests are skipped when their files are missing.
 - `tests/`: missing English translations, ZIP and LZH extraction, and that only checked files are bundled.
 

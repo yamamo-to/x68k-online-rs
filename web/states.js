@@ -7,7 +7,7 @@ import { el, button, confirmButton, note, openPanel, closePanel, when } from './
 
 const SLOTS = 5;
 const MAGIC = 'X68KST1\n';
-const LIMIT = 64 << 20;
+const LIMIT = 128 << 20;
 
 // File layout: magic, JSON length, JSON metadata, core state; all gzipped.
 async function pack(meta, core) {

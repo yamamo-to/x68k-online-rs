@@ -6,7 +6,10 @@ use m68k::{CpuCore, CpuType};
 use serde::{Deserialize, Serialize};
 
 const MAGIC: &[u8; 8] = b"X68KRS\0\x01";
+/// Used only while a hard disk is attached. Its changes follow the body.
+const MAGIC_HDD: &[u8; 8] = b"X68KRS\0\x02";
 const LIMIT: u64 = 64 << 20;
+const HDD_LIMIT: u64 = 80 << 20;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum StateError {
@@ -15,6 +18,8 @@ pub enum StateError {
     /// Saved with a different IPL ROM.
     OtherRom,
     Corrupt,
+    /// Saved with a different hard disk, or with one that is not attached.
+    OtherDisk,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -58,6 +63,18 @@ fn codec() -> impl Options {
         .with_limit(LIMIT)
 }
 
+fn hdd_codec() -> impl Options {
+    bincode::DefaultOptions::new()
+        .with_fixint_encoding()
+        .with_limit(HDD_LIMIT)
+}
+
+fn section(b: &[u8]) -> Result<(&[u8], &[u8]), StateError> {
+    let (len, rest) = b.split_first_chunk::<4>().ok_or(StateError::Corrupt)?;
+    rest.split_at_checked(u32::from_le_bytes(*len) as usize)
+        .ok_or(StateError::Corrupt)
+}
+
 fn fnv(data: &[u8]) -> u64 {
     data.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
         (h ^ b as u64).wrapping_mul(0x100_0000_01b3)
@@ -79,20 +96,35 @@ impl Machine {
         let body = codec().serialize(&snap).expect("serializable state");
         let ram = &self.bus.ram;
         let used = ram.iter().rposition(|&b| b != 0).map_or(0, |i| i + 1);
-        let mut out = MAGIC.to_vec();
+        let hdd = self.bus.sasi.save();
+        let mut out = if hdd.is_some() { MAGIC_HDD } else { MAGIC }.to_vec();
         out.extend((body.len() as u32).to_le_bytes());
         out.extend(body);
+        if let Some(h) = hdd {
+            let h = hdd_codec().serialize(&h).expect("serializable state");
+            out.extend((h.len() as u32).to_le_bytes());
+            out.extend(h);
+        }
         out.extend_from_slice(&ram[..used]);
         out
     }
 
     /// Restores a saved state. The machine is unchanged on error.
     pub fn load_state(&mut self, data: &[u8]) -> Result<(), StateError> {
-        let rest = data.strip_prefix(MAGIC).ok_or(StateError::Format)?;
-        let (len, rest) = rest.split_first_chunk::<4>().ok_or(StateError::Corrupt)?;
-        let (body, ram) = rest
-            .split_at_checked(u32::from_le_bytes(*len) as usize)
-            .ok_or(StateError::Corrupt)?;
+        let with_hdd = data.starts_with(MAGIC_HDD);
+        let rest = data
+            .strip_prefix(if with_hdd { MAGIC_HDD } else { MAGIC })
+            .ok_or(StateError::Format)?;
+        let (body, mut ram) = section(rest)?;
+        let mut hdd = None;
+        if with_hdd {
+            let (h, r) = section(ram)?;
+            ram = r;
+            let h: crate::sasi::Saved = hdd_codec()
+                .deserialize(h)
+                .map_err(|_| StateError::Corrupt)?;
+            hdd = Some(h);
+        }
         let s: Snapshot<CpuCore, Bus> =
             codec().deserialize(body).map_err(|_| StateError::Corrupt)?;
         if s.rom != fnv(&self.bus.ipl) {
@@ -108,8 +140,24 @@ impl Machine {
             && (0x100000..=crate::bus::RAM_SIZE as u32).contains(&s.ram_size)
             && s.elapsed < 1 << 60
             && s.frames < 1 << 60;
-        if !ok || !self.bus.adopt(s.bus, ram) {
+        if !ok {
             return Err(StateError::Corrupt);
+        }
+        let hdd = match hdd {
+            Some(h) if !self.bus.sasi.same_disk(&h) => return Err(StateError::OtherDisk),
+            Some(h) => {
+                let changes = self.bus.sasi.accepts(&h).ok_or(StateError::Corrupt)?;
+                Some((h, changes))
+            }
+            // A state from before the drive was attached would not know it.
+            None if self.bus.sasi.disk.is_some() => return Err(StateError::OtherDisk),
+            None => None,
+        };
+        if !self.bus.adopt(s.bus, ram) {
+            return Err(StateError::Corrupt);
+        }
+        if let Some((h, changes)) = hdd {
+            self.bus.sasi.restore(h, &changes);
         }
         self.cpu = s.cpu;
         self.clock_mhz = s.clock_mhz;

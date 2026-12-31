@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
-import { DISK_EXT, ROM_EXT, isArchive, unpack, gzip, gunzip } from '../web/files.js';
+import { CHUNK, splitChanges, joinChanges } from '../web/hdd.js';
+import { DISK_EXT, ANY_DISK_EXT, ROM_EXT, isArchive, unpack, gzip, gunzip } from '../web/files.js';
 
 function crc16(b) {
   let c = 0;
@@ -137,4 +138,19 @@ test('gzip round trip and size limit', async () => {
   const data = new Uint8Array(10000).fill(7), packed = await gzip(data);
   assert.deepEqual(await gunzip(packed), data);
   await assert.rejects(gunzip(packed, 100));
+});
+
+test('hard disk images may be larger than floppies', async () => {
+  const big = Buffer.alloc(5 << 20);
+  const a = zip([['a.hdf', big], ['b.xdf', big]]);
+  const [h, f] = await unpack(a, ANY_DISK_EXT);
+  assert.equal(h.bytes.length, big.length);
+  assert.equal(f.bytes, null);
+});
+
+test('hard disk changes round trip', () => {
+  const size = CHUNK * 2 + 256;
+  const changes = [[0, new Uint8Array(CHUNK).fill(1)], [2, new Uint8Array(256).fill(2)]];
+  assert.deepEqual(splitChanges(joinChanges(changes), size), changes);
+  assert.deepEqual(splitChanges(joinChanges(changes).subarray(0, 100), size), []);
 });

@@ -251,3 +251,61 @@ fn human68k_boots_sooner_with_fast_loading() {
     type_line(&mut m, "ver");
     assert!(screen_text(&m).contains("A>ver"));
 }
+
+fn tap(m: &mut Machine, keys: &[u8], wait: usize) {
+    for &k in keys {
+        m.key(k, true);
+        run(m, 6);
+        m.key(k, false);
+        run(m, 6);
+    }
+    run(m, wait);
+}
+
+#[test]
+fn formats_and_boots_a_hard_disk() {
+    let (Some(ipl), Some(cg), Some(floppy)) =
+        (media("iplrom.dat"), media("cgrom.dat"), media("disk.xdf"))
+    else {
+        eprintln!("skipped: firmware not found");
+        return;
+    };
+    let mut m = Machine::new(&ipl, &cg).unwrap();
+    m.render = false;
+    m.set_fast_load(true);
+    m.insert_disk(0, &floppy, false);
+    assert!(m.attach_hdd(x68k_core::sasi::blank_disk()));
+    boot_human(&mut m);
+
+    const ENTER: u8 = 0x1d;
+    const UP: u8 = 0x3c;
+    const DOWN: u8 = 0x3e;
+    const YES: u8 = 0x16;
+    type_line(&mut m, "format");
+    run(&mut m, 200);
+    tap(&mut m, &[ENTER], 300);
+    tap(&mut m, &[DOWN, ENTER], 200);
+    // Initialize the drive as 40 MB.
+    tap(&mut m, &[ENTER], 100);
+    tap(&mut m, &[DOWN, DOWN, ENTER], 100);
+    tap(&mut m, &[YES], 600);
+    // Create a 10 MB partition with the system on it.
+    tap(&mut m, &[UP, UP, UP, ENTER], 100);
+    tap(&mut m, &[ENTER], 60);
+    tap(&mut m, &[0x02, 0x0b, ENTER], 60);
+    tap(&mut m, &[DOWN, DOWN, DOWN, ENTER], 100);
+    tap(&mut m, &[YES], 2500);
+    let hdd = m.bus.sasi.disk.as_ref().unwrap();
+    assert_eq!(&hdd.data[0x400..0x404], b"X68K", "{}", screen_text(&m));
+    assert_eq!(&hdd.data[0x410..0x418], b"Human68k", "{}", screen_text(&m));
+
+    m.eject_disk(0);
+    m.reset();
+    boot_human(&mut m);
+    let state = m.save_state();
+    type_line(&mut m, "copy command.x saved.x");
+    let saved = |m: &Machine| has_file(&m.bus.sasi.disk.as_ref().unwrap().data, b"saved   x");
+    assert!(saved(&m), "{}", screen_text(&m));
+    m.load_state(&state).unwrap();
+    assert!(!saved(&m));
+}
