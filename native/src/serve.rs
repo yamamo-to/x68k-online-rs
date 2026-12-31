@@ -284,10 +284,14 @@ mod tests {
     #[test]
     fn rejects_parent_paths() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
-        let media = root.join("media");
+        let media = std::env::temp_dir().join("x68k-serve-media");
+        let _ = fs::remove_dir_all(&media);
+        fs::create_dir_all(&media).unwrap();
+        fs::write(media.join("rom.bin"), b"rom").unwrap();
         assert!(resolve(&root, &media, "/../LICENSE").is_none());
         assert!(resolve(&root, &media, "/media/%2e%2e/LICENSE").is_none());
         assert!(resolve(&root, &media, "/about/LICENSE.txt").is_some());
-        assert!(resolve(&root, &media, "/media/iplrom.dat").is_some());
+        assert!(resolve(&root, &media, "/media/rom.bin").is_some());
+        let _ = fs::remove_dir_all(&media);
     }
 }
