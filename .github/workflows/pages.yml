@@ -26,6 +26,8 @@ jobs:
           fi
       - name: Install the WebAssembly target
         run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
+      - name: Install SDL2 for the native frontend
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
       - run: cargo test --locked
       - run: node --test tests/*.test.mjs
       - run: BUNDLE=1 ./dist.sh "${{ github.server_url }}/${{ github.repository }}"

@@ -283,7 +283,7 @@ fn formats_and_boots_a_hard_disk() {
     const YES: u8 = 0x16;
     type_line(&mut m, "format");
     run(&mut m, 200);
-    tap(&mut m, &[ENTER], 300);
+    // The SCSI board records its host ID, so FORMAT no longer asks for it.
     tap(&mut m, &[DOWN, ENTER], 200);
     // Initialize the drive as 40 MB.
     tap(&mut m, &[ENTER], 100);
@@ -295,7 +295,7 @@ fn formats_and_boots_a_hard_disk() {
     tap(&mut m, &[0x02, 0x0b, ENTER], 60);
     tap(&mut m, &[DOWN, DOWN, DOWN, ENTER], 100);
     tap(&mut m, &[YES], 2500);
-    let hdd = m.bus.sasi.disk.as_ref().unwrap();
+    let hdd = m.bus.sasi.disks[0].as_ref().unwrap();
     assert_eq!(&hdd.data[0x400..0x404], b"X68K", "{}", screen_text(&m));
     assert_eq!(&hdd.data[0x410..0x418], b"Human68k", "{}", screen_text(&m));
 
@@ -304,7 +304,7 @@ fn formats_and_boots_a_hard_disk() {
     boot_human(&mut m);
     let state = m.save_state();
     type_line(&mut m, "copy command.x saved.x");
-    let saved = |m: &Machine| has_file(&m.bus.sasi.disk.as_ref().unwrap().data, b"saved   x");
+    let saved = |m: &Machine| has_file(&m.bus.sasi.disks[0].as_ref().unwrap().data, b"saved   x");
     assert!(saved(&m), "{}", screen_text(&m));
     m.load_state(&state).unwrap();
     assert!(!saved(&m));

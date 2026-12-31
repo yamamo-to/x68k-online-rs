@@ -1,15 +1,17 @@
 // Hard disk images kept in browser storage.
-// Each image has a record under `hdd:<id>`, its compressed original under
-// `hddb:<id>` and its changed chunks under `hddc:<id>/<index>`, so that
-// saving rewrites only what changed.
+// Each image has a record under `<kind>:<id>`, its compressed original under
+// `<kind>b:<id>` and its changed chunks under `<kind>c:<id>/<index>`, so that
+// saving rewrites only what changed. `kind` is `hdd` for SASI and `scsi` for SCSI.
 
 import { store } from './store.js';
 import { gzip, gunzip, digest, byName } from './files.js';
 
 export const CHUNK = 16 << 10;
 
-const baseKey = (key) => `hddb:${key.slice(4)}`;
-const chunkKey = (key, i) => `hddc:${key.slice(4)}/${i}`;
+const kindOf = (key) => key.slice(0, key.indexOf(':'));
+const idOf = (key) => key.slice(key.indexOf(':') + 1);
+const baseKey = (key) => `${kindOf(key)}b:${idOf(key)}`;
+const chunkKey = (key, i) => `${kindOf(key)}c:${idOf(key)}/${i}`;
 const chunkLen = (size, i) => Math.min(CHUNK, size - i * CHUNK);
 
 /** Splits records of a 4-byte index and a chunk into [index, bytes]. */
@@ -42,8 +44,8 @@ export function joinChanges(changes) {
 const entry = (key, r) => ({ key, name: r.name, size: r.size, savedAt: r.at ?? 0, blank: !!r.blank, base: null, changes: null });
 const record = (h) => ({ name: h.name, size: h.size, at: h.savedAt, blank: h.blank });
 
-export async function listHdds() {
-  const keys = (await store.keys('disks').catch(() => [])).filter((k) => k.startsWith('hdd:'));
+export async function listHdds(kind = 'hdd') {
+  const keys = (await store.keys('disks').catch(() => [])).filter((k) => k.startsWith(`${kind}:`));
   const found = await Promise.all(keys.map(async (k) => {
     const r = await store.get('disks', k).catch(() => null);
     return r && entry(k, r);
@@ -67,7 +69,7 @@ export async function loadHdd(h) {
 
 /** Adds an image, or returns the one already kept. */
 export async function importHdd(list, { name, bytes }) {
-  const key = `hdd:${await digest(bytes)}`;
+  const key = `${kindOfName(name)}:${await digest(bytes)}`;
   const known = list.find((h) => h.key === key);
   if (known) return { hdd: await loadHdd(known), kept: Promise.resolve() };
   const h = entry(key, { name, size: bytes.length });
@@ -75,10 +77,13 @@ export async function importHdd(list, { name, bytes }) {
   return add(list, h, [[baseKey(key), await gzip(bytes)]]);
 }
 
-export function createHdd(list, size) {
+const kindOfName = (name) => (/\.hds$/i.test(name) ? 'scsi' : 'hdd');
+
+export function createHdd(list, size, ext = 'hdf') {
+  const stem = ext === 'hds' ? 'scsi' : 'hdd';
   let n = 1;
-  while (list.some((h) => h.name === `hdd${n}.hdf`)) n++;
-  const h = entry(`hdd:new-${Date.now().toString(36)}`, { name: `hdd${n}.hdf`, size, blank: true });
+  while (list.some((h) => h.name === `${stem}${n}.${ext}`)) n++;
+  const h = entry(`${stem === 'scsi' ? 'scsi' : 'hdd'}:new-${Date.now().toString(36)}`, { name: `${stem}${n}.${ext}`, size, blank: true });
   h.changes = new Map();
   return add(list, h, []);
 }

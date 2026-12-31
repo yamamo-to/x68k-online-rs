@@ -1,0 +1,17 @@
+[package]
+name = "x68k-native"
+version = "0.1.0"
+edition = "2024"
+license-file = "../LICENSE"
+rust-version = "1.93"
+publish = false
+
+[[bin]]
+name = "x68k"
+path = "src/main.rs"
+
+[dependencies]
+x68k-core = { path = "../core" }
+sdl2 = "0.37"
+toml = "1.2.3"
+serde = { version = "1.0.230", features = ["derive"] }

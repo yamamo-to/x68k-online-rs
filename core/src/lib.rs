@@ -11,6 +11,7 @@ mod loader;
 pub mod mfp;
 pub mod rtc;
 pub mod sasi;
+pub mod scsi;
 pub mod scc;
 pub mod sound;
 mod state;
@@ -19,7 +20,7 @@ pub mod video;
 pub use bus::Bus;
 pub use loader::FAST_DISK_BYTES;
 pub use m68k;
-use m68k::{CpuCore, CpuType, CycleBatchControl, CycleBatchExit};
+use m68k::{CpuCore, CpuType, CycleBatchControl, CycleBatchExit, CycleBoundaryEvent};
 pub use state::StateError;
 
 /// CPU clocks run between device updates.
@@ -96,17 +97,52 @@ impl Machine {
     }
 
     fn has_disk(&self) -> bool {
-        self.bus.fdc.fdd.drives.iter().any(Option::is_some) || self.bus.sasi.disk.is_some()
+        self.bus.fdc.fdd.drives.iter().any(Option::is_some)
+            || self.bus.sasi.any()
+            || self.bus.scsi.any()
     }
 
-    /// Attaches an HDF image as the SASI hard disk. Attach it before the
-    /// first frame. Returns false if the image is unusable.
+    /// Attaches an HDF image to the next free SASI slot. Attach it before the
+    /// first frame. Returns false if the image is unusable or every slot is taken.
     pub fn attach_hdd(&mut self, image: Vec<u8>) -> bool {
+        let Some(slot) = self.bus.sasi.disks.iter().position(Option::is_none) else {
+            return false;
+        };
+        self.attach_hdd_slot(slot, image)
+    }
+
+    /// Attaches an HDF image to SASI slot `slot` (ID `slot / 2`, unit `slot % 2`).
+    pub fn attach_hdd_slot(&mut self, slot: usize, image: Vec<u8>) -> bool {
+        if slot >= sasi::SLOTS {
+            return false;
+        }
         let Some(disk) = sasi::HardDisk::new(image) else {
             return false;
         };
-        self.bus.sasi = Default::default();
-        self.bus.sasi.disk = Some(disk);
+        self.bus.sasi.disks[slot] = Some(disk);
+        if self.since_reset == 0 {
+            self.loader.boot(true);
+        }
+        true
+    }
+
+    /// Attaches an HDS image to the next free SCSI ID.
+    pub fn attach_scsi(&mut self, image: Vec<u8>) -> bool {
+        let Some(id) = self.bus.scsi.disks.iter().position(Option::is_none) else {
+            return false;
+        };
+        self.attach_scsi_id(id, image)
+    }
+
+    /// Attaches an HDS image to SCSI ID `id` (0-6).
+    pub fn attach_scsi_id(&mut self, id: usize, image: Vec<u8>) -> bool {
+        if id >= scsi::IDS {
+            return false;
+        }
+        let Some(disk) = scsi::Disk::new(image) else {
+            return false;
+        };
+        self.bus.scsi.disks[id] = Some(disk);
         if self.since_reset == 0 {
             self.loader.boot(true);
         }
@@ -218,7 +254,10 @@ impl Machine {
             let r = self.cpu.run_for_cycles_with_boundary_hook(
                 &mut self.bus,
                 budget - used,
-                |cpu, bus, _| {
+                |cpu, bus, event| {
+                    if matches!(event, CycleBoundaryEvent::Instruction { .. }) {
+                        bus.scsi_step(cpu);
+                    }
                     cpu.set_irq(bus.irq.level());
                     CycleBatchControl::Continue
                 },
@@ -383,7 +422,9 @@ impl Machine {
         self.since_reset = self.since_reset.saturating_add(1);
         let b = &mut self.bus;
         let bytes =
-            std::mem::take(&mut b.dma.moved).saturating_add(std::mem::take(&mut b.sasi.moved));
+            std::mem::take(&mut b.dma.moved)
+                .saturating_add(std::mem::take(&mut b.sasi.moved))
+                .saturating_add(std::mem::take(&mut b.scsi.moved));
         if self.loader.on {
             let audible = b.opm.audible() || (b.adpcm.playing() && b.dma.ch[3].csr & 8 != 0);
             let console = b.video.width == 768 && b.video.vc[2][1] & 0x5f == 0;

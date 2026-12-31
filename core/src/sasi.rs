@@ -1,4 +1,4 @@
-//! SASI hard disk interface (sasi.c). One drive is attached as unit 0.
+//! SASI hard disk interface (sasi.c). Up to 16 drives: controller ID 0-7, unit 0-1.
 
 use crate::irq::Irq;
 use std::collections::BTreeSet;
@@ -21,6 +21,9 @@ pub fn is_supported(len: usize) -> bool {
 
 /// Size of a 40 MB drive.
 pub const BLANK_SIZE: usize = 0x2793000;
+
+/// Controller IDs 0-7, each with units 0 and 1. Slot n is ID n/2, unit n%2.
+pub const SLOTS: usize = 16;
 
 /// An unformatted 40 MB drive, to be prepared with FORMAT.X.
 pub fn blank_disk() -> Vec<u8> {
@@ -167,7 +170,7 @@ enum Phase {
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 pub struct Sasi {
     #[serde(skip)]
-    pub disk: Option<HardDisk>,
+    pub disks: [Option<HardDisk>; SLOTS],
     phase: Phase,
     cmd: [u8; 6],
     ptr: u16,
@@ -179,12 +182,15 @@ pub struct Sasi {
     sense: [u8; 4],
     #[serde(with = "crate::state::bytes")]
     buf: Vec<u8>,
+    /// Selected controller ID. Kept out of the old single-disk save layout.
+    #[serde(skip)]
+    device: u8,
     /// Data bytes moved since the host last looked.
     #[serde(skip)]
     pub moved: u32,
 }
 
-/// What a save state keeps of the drive.
+/// What a save state keeps of one attached drive.
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct Saved {
     id: u64,
@@ -193,12 +199,50 @@ pub(crate) struct Saved {
     changes: Vec<u8>,
 }
 
+/// What a save state keeps when more than slot 0 is attached.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct SavedMany {
+    device: u8,
+    sasi: Sasi,
+    drives: Vec<SavedDrive>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SavedDrive {
+    slot: u8,
+    id: u64,
+    #[serde(with = "crate::state::bytes")]
+    changes: Vec<u8>,
+}
+
 impl Sasi {
     pub fn reset(&mut self) {
         *self = Self {
-            disk: self.disk.take(),
+            disks: std::mem::take(&mut self.disks),
             ..Self::default()
         };
+    }
+
+    pub fn any(&self) -> bool {
+        self.disks.iter().any(Option::is_some)
+    }
+
+    /// Slot 0 only, the layout of the older single-disk save.
+    pub fn only_first(&self) -> bool {
+        self.disks[0].is_some() && self.disks[1..].iter().all(Option::is_none)
+    }
+
+    fn slot(&self) -> usize {
+        self.device as usize * 2 + self.unit as usize
+    }
+
+    fn disk(&self) -> Option<&HardDisk> {
+        self.disks.get(self.slot()).and_then(Option::as_ref)
+    }
+
+    fn disk_mut(&mut self) -> Option<&mut HardDisk> {
+        let slot = self.slot();
+        self.disks.get_mut(slot).and_then(Option::as_mut)
     }
 
     pub fn data_ready(&self) -> bool {
@@ -208,26 +252,59 @@ impl Sasi {
         )
     }
 
+    fn snapshot(&self) -> Sasi {
+        Self {
+            cmd: self.cmd,
+            sense: self.sense,
+            buf: self.buf.clone(),
+            phase: self.phase,
+            ptr: self.ptr,
+            block: self.block,
+            left: self.left,
+            unit: self.unit,
+            status: self.status,
+            error: self.error,
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn save(&self) -> Option<Saved> {
-        let d = self.disk.as_ref()?;
+        if !self.only_first() {
+            return None;
+        }
+        let d = self.disks[0].as_ref()?;
         Some(Saved {
             id: d.id,
-            sasi: Self {
-                disk: None,
-                cmd: self.cmd,
-                sense: self.sense,
-                buf: self.buf.clone(),
-                ..*self
-            },
+            sasi: self.snapshot(),
             changes: encode(&d.changes()),
         })
     }
 
-    /// Checks that a saved drive belongs to the attached one.
-    pub(crate) fn accepts(&self, s: &Saved) -> Option<Changes> {
-        let d = self.disk.as_ref().filter(|d| d.id == s.id)?;
-        let c = &s.sasi;
-        let ok = match c.phase {
+    pub(crate) fn save_many(&self) -> Option<SavedMany> {
+        if !self.any() || self.only_first() {
+            return None;
+        }
+        Some(SavedMany {
+            device: self.device,
+            sasi: self.snapshot(),
+            drives: self
+                .disks
+                .iter()
+                .enumerate()
+                .filter_map(|(slot, d)| {
+                    let d = d.as_ref()?;
+                    Some(SavedDrive {
+                        slot: slot as u8,
+                        id: d.id,
+                        changes: encode(&d.changes()),
+                    })
+                })
+                .collect(),
+        })
+    }
+
+    fn phase_ok(c: &Sasi, len: usize) -> bool {
+        match c.phase {
             Phase::Command => c.ptr < 6,
             Phase::Sense => c.ptr < 4,
             Phase::Params => c.ptr < 10,
@@ -235,27 +312,88 @@ impl Sasi {
                 (c.ptr as usize) < BLOCK
                     && c.buf.len() == BLOCK
                     && c.left > 0
-                    && (c.block as u64 + c.left as u64) * BLOCK as u64 <= d.data.len() as u64
+                    && (c.block as u64 + c.left as u64) * BLOCK as u64 <= len as u64
             }
             _ => true,
-        };
-        if ok {
-            decode(&s.changes, d.data.len())
-        } else {
-            None
         }
+    }
+
+    /// Checks that a saved drive belongs to the attached one.
+    pub(crate) fn accepts(&self, s: &Saved) -> Option<Changes> {
+        let d = self.disks[0].as_ref().filter(|d| d.id == s.id)?;
+        if !self.only_first() || !Self::phase_ok(&s.sasi, d.data.len()) {
+            return None;
+        }
+        decode(&s.changes, d.data.len())
     }
 
     pub(crate) fn same_disk(&self, s: &Saved) -> bool {
-        self.disk.as_ref().is_some_and(|d| d.id == s.id)
+        self.only_first() && self.disks[0].as_ref().is_some_and(|d| d.id == s.id)
     }
 
     pub(crate) fn restore(&mut self, s: Saved, changes: &Changes) {
-        let mut d = self.disk.take();
-        if let Some(d) = &mut d {
+        let mut disks = std::mem::take(&mut self.disks);
+        if let Some(d) = &mut disks[0] {
             d.set_changes(changes, true);
         }
-        *self = Self { disk: d, ..s.sasi };
+        *self = Self {
+            disks,
+            device: 0,
+            ..s.sasi
+        };
+    }
+
+    pub(crate) fn accepts_many(&self, s: &SavedMany) -> Option<Vec<(usize, Changes)>> {
+        if s.device >= 8 || s.drives.len() != self.disks.iter().flatten().count() {
+            return None;
+        }
+        let mut out = Vec::new();
+        let mut seen = [false; SLOTS];
+        for drive in &s.drives {
+            let slot = drive.slot as usize;
+            if slot >= SLOTS || seen[slot] {
+                return None;
+            }
+            let d = self.disks[slot].as_ref().filter(|d| d.id == drive.id)?;
+            seen[slot] = true;
+            let changes = decode(&drive.changes, d.data.len())?;
+            out.push((slot, changes));
+        }
+        let selected = s.device as usize * 2 + (s.sasi.unit as usize & 1);
+        let len = self.disks.get(selected).and_then(Option::as_ref).map_or(0, |d| d.data.len());
+        if matches!(s.sasi.phase, Phase::Read | Phase::Write) && len == 0 {
+            return None;
+        }
+        if !Self::phase_ok(&s.sasi, len.max(BLOCK)) {
+            return None;
+        }
+        Some(out)
+    }
+
+    pub(crate) fn same_many(&self, s: &SavedMany) -> bool {
+        if self.only_first() || s.drives.len() != self.disks.iter().flatten().count() {
+            return false;
+        }
+        s.drives.iter().all(|drive| {
+            self.disks
+                .get(drive.slot as usize)
+                .and_then(Option::as_ref)
+                .is_some_and(|d| d.id == drive.id)
+        })
+    }
+
+    pub(crate) fn restore_many(&mut self, s: SavedMany, changes: &[(usize, Changes)]) {
+        let mut disks = std::mem::take(&mut self.disks);
+        for (slot, c) in changes {
+            if let Some(d) = &mut disks[*slot] {
+                d.set_changes(c, true);
+            }
+        }
+        *self = Self {
+            disks,
+            device: s.device,
+            ..s.sasi
+        };
     }
 
     fn finish(&mut self, irq: &mut Irq) {
@@ -271,9 +409,11 @@ impl Sasi {
 
     fn load(&mut self) {
         let at = self.block as usize * BLOCK;
-        let d = self.disk.as_ref().unwrap();
+        let slot = self.slot();
+        let mut data = [0; BLOCK];
+        data.copy_from_slice(&self.disks[slot].as_ref().unwrap().data[at..at + BLOCK]);
         self.buf.clear();
-        self.buf.extend_from_slice(&d.data[at..at + BLOCK]);
+        self.buf.extend_from_slice(&data);
     }
 
     fn command(&mut self, irq: &mut Irq) {
@@ -289,7 +429,7 @@ impl Sasi {
             self.phase = Phase::Sense;
             return;
         }
-        if self.unit != 0 {
+        let Some(size) = self.disk().map(|d| (d.data.len() / BLOCK) as u32) else {
             // Drive parameters still have to be taken off the bus.
             if c[0] == 0xc2 {
                 self.phase = Phase::Params;
@@ -297,8 +437,7 @@ impl Sasi {
                 self.fail(0x7f, irq);
             }
             return;
-        }
-        let size = (self.disk.as_ref().unwrap().data.len() / BLOCK) as u32;
+        };
         match c[0] {
             0x00 => self.finish(irq),
             0x01 => {
@@ -325,14 +464,14 @@ impl Sasi {
             0xc2 => self.phase = Phase::Params,
             0x06 => {
                 // Format one track of 33 blocks.
-                let d = self.disk.as_mut().unwrap();
+                let d = self.disk_mut().unwrap();
                 for b in addr..(addr + 33).min(size) {
                     d.write(b, &[0; BLOCK]);
                 }
                 self.finish(irq);
             }
             0x04 => {
-                let d = self.disk.as_mut().unwrap();
+                let d = self.disk_mut().unwrap();
                 for b in 0..size {
                     d.write(b, &[0; BLOCK]);
                 }
@@ -356,7 +495,7 @@ impl Sasi {
     }
 
     pub fn read(&mut self, adr: u32, irq: &mut Irq) -> u8 {
-        if self.disk.is_none() {
+        if !self.any() {
             return 0;
         }
         match adr {
@@ -402,13 +541,18 @@ impl Sasi {
     }
 
     pub fn write(&mut self, adr: u32, v: u8, irq: &mut Irq) {
-        if self.disk.is_none() {
+        if !self.any() {
             return;
         }
         match (adr, self.phase) {
-            (0xe96007, Phase::Free) if v & 1 != 0 => {
-                self.phase = Phase::Select;
-                self.ptr = 0;
+            (0xe96007, Phase::Free) if v != 0 => {
+                let id = v.trailing_zeros() as u8;
+                let base = id as usize * 2;
+                if id < 8 && (self.disks[base].is_some() || self.disks[base + 1].is_some()) {
+                    self.device = id;
+                    self.phase = Phase::Select;
+                    self.ptr = 0;
+                }
             }
             (0xe96003, Phase::Select) => self.phase = Phase::Command,
             (0xe96005, _) => self.reset(),
@@ -424,14 +568,16 @@ impl Sasi {
                 self.ptr += 1;
                 self.moved = self.moved.saturating_add(1);
                 if self.ptr as usize == BLOCK {
-                    self.disk.as_mut().unwrap().write(self.block, &self.buf);
+                    let block = self.block;
+                    let buf = self.buf.clone();
+                    self.disk_mut().unwrap().write(block, &buf);
                     self.next_block(irq);
                 }
             }
             (0xe96001, Phase::Params) => {
                 self.ptr += 1;
                 if self.ptr == 10 {
-                    if self.unit != 0 {
+                    if self.disk().is_none() {
                         self.fail(0x7f, irq);
                     } else {
                         self.finish(irq);

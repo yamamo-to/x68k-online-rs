@@ -5,10 +5,11 @@ import { isLzh, lzhEntries, lzhExtract } from './lzh.js';
 
 export const DISK_EXT = /\.(xdf|hdm|2hd|dim|d88|d68|88d)$/i;
 export const HDD_EXT = /\.hdf$/i;
-export const ANY_DISK_EXT = /\.(xdf|hdm|2hd|dim|d88|d68|88d|hdf)$/i;
+export const HDS_EXT = /\.hds$/i;
+export const ANY_DISK_EXT = /\.(xdf|hdm|2hd|dim|d88|d68|88d|hdf|hds)$/i;
 export const ROM_EXT = /^(ipl|cg)[\w-]*\.(dat|rom|bin|tmp)$/i;
 const MAX_ENTRY = 4 << 20;
-const maxEntry = (name) => (HDD_EXT.test(name) ? 64 << 20 : MAX_ENTRY);
+const maxEntry = (name) => (HDS_EXT.test(name) ? 900 << 20 : HDD_EXT.test(name) ? 64 << 20 : MAX_ENTRY);
 
 export const isZip = (b) => b[0] === 0x50 && b[1] === 0x4b && b[2] === 3 && b[3] === 4;
 

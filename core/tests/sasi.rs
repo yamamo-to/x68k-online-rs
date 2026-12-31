@@ -66,7 +66,7 @@ fn write(m: &mut Machine, block: u32, v: u8) {
 }
 
 fn disk(m: &mut Machine) -> &mut sasi::HardDisk {
-    m.bus.sasi.disk.as_mut().unwrap()
+    m.bus.sasi.disks[0].as_mut().unwrap()
 }
 
 /// Starts a DMA read of 60 KB to 0x10000.
@@ -192,6 +192,72 @@ fn states_keep_only_changes() {
         Err(StateError::OtherDisk)
     );
     assert!(m.load_state(&state[..state.len() - 0x20000]).is_err());
+}
+
+fn select(m: &mut Machine, id: u8) {
+    m.bus.wr8(0xe96007, 1 << id);
+    assert_eq!(m.bus.rd8(STATUS), 0x02);
+    m.bus.wr8(STATUS, 0);
+    assert_eq!(m.bus.rd8(STATUS), 0x0b);
+}
+
+fn command_on(m: &mut Machine, id: u8, cmd: u8, unit: u8, block: u32, n: u8) {
+    select(m, id);
+    let b = block.to_be_bytes();
+    for v in [cmd, unit << 5 | b[1], b[2], b[3], n, 0] {
+        m.bus.wr8(DATA, v);
+    }
+}
+
+fn read_on(m: &mut Machine, id: u8, unit: u8, block: u32) -> Vec<u8> {
+    command_on(m, id, 0x08, unit, block, 1);
+    assert_eq!(m.bus.rd8(STATUS), 0x07);
+    let out = (0..256).map(|_| m.bus.rd8(DATA)).collect();
+    assert_eq!(status(m), 0);
+    out
+}
+
+#[test]
+fn reads_each_attached_drive() {
+    let mut m = bare();
+    let mut a = image();
+    let mut b = image();
+    let mut c = image();
+    a[0] = 0x11;
+    b[0] = 0x22;
+    c[0] = 0x33;
+    assert!(m.attach_hdd(a));
+    assert!(m.attach_hdd(b));
+    assert!(m.attach_hdd_slot(2, c));
+    assert_eq!(read_on(&mut m, 0, 0, 0)[0], 0x11);
+    assert_eq!(read_on(&mut m, 0, 1, 0)[0], 0x22);
+    assert_eq!(read_on(&mut m, 1, 0, 0)[0], 0x33);
+
+    // An empty controller does not answer selection.
+    m.bus.wr8(0xe96007, 1 << 2);
+    assert_eq!(m.bus.rd8(STATUS), 0);
+
+    command_on(&mut m, 1, 0x00, 1, 0, 0);
+    assert_eq!(status(&mut m), 2);
+
+    command_on(&mut m, 0, 0x0a, 1, 0, 1);
+    for _ in 0..256 {
+        m.bus.wr8(DATA, 0x44);
+    }
+    assert_eq!(status(&mut m), 0);
+    let state = m.save_state();
+    assert!(state.starts_with(b"X68KRS\0\x03"));
+    command_on(&mut m, 0, 0x0a, 1, 0, 1);
+    for _ in 0..256 {
+        m.bus.wr8(DATA, 0);
+    }
+    assert_eq!(status(&mut m), 0);
+    m.load_state(&state).unwrap();
+    assert_eq!(read_on(&mut m, 0, 1, 0)[0], 0x44);
+
+    let mut other = bare();
+    other.attach_hdd(image());
+    assert_eq!(other.load_state(&state), Err(StateError::OtherDisk));
 }
 
 fn finish_dma(m: &mut Machine) {

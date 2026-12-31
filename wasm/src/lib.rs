@@ -276,13 +276,95 @@ pub extern "C" fn x68k_skip_frame() {
     machine(Machine::skip_frame)
 }
 
-/// Attaches the staged HDF image as the hard disk.
+/// Attaches the staged HDF image to the next free SASI slot.
 #[unsafe(no_mangle)]
 pub extern "C" fn x68k_attach_hdd() -> u32 {
     with(|s| {
         let data = std::mem::take(&mut s.staging);
         s.machine.as_mut().is_some_and(|m| m.attach_hdd(data)) as u32
     })
+}
+
+/// Attaches the staged HDF image to SASI slot `slot`.
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_attach_hdd_slot(slot: u32) -> u32 {
+    with(|s| {
+        let data = std::mem::take(&mut s.staging);
+        s.machine
+            .as_mut()
+            .is_some_and(|m| m.attach_hdd_slot(slot as usize, data)) as u32
+    })
+}
+
+/// Attaches the staged HDS image to the next free SCSI ID.
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_attach_scsi() -> u32 {
+    with(|s| {
+        let data = std::mem::take(&mut s.staging);
+        s.machine.as_mut().is_some_and(|m| m.attach_scsi(data)) as u32
+    })
+}
+
+/// Attaches the staged HDS image to SCSI ID `id`.
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_attach_scsi_id(id: u32) -> u32 {
+    with(|s| {
+        let data = std::mem::take(&mut s.staging);
+        s.machine
+            .as_mut()
+            .is_some_and(|m| m.attach_scsi_id(id as usize, data)) as u32
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_scsi_supported(len: usize) -> u32 {
+    x68k_core::scsi::is_supported(len) as u32
+}
+
+fn scsi_mut(m: &mut Machine, id: usize) -> Option<&mut x68k_core::scsi::Disk> {
+    m.bus.scsi.disks.get_mut(id).and_then(Option::as_mut)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_scsi_apply(id: u32) -> u32 {
+    with(|s| {
+        let data = std::mem::take(&mut s.staging);
+        let Some(d) = s.machine.as_mut().and_then(|m| scsi_mut(m, id as usize)) else {
+            return 0;
+        };
+        let Some(c) = x68k_core::sasi::decode(&data, d.data.len()) else {
+            return 0;
+        };
+        d.set_changes(&c, false);
+        1
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_scsi_dirty(id: u32) -> u32 {
+    machine(|m| {
+        m.bus
+            .scsi
+            .disks
+            .get(id as usize)
+            .and_then(Option::as_ref)
+            .is_some_and(|d| d.is_dirty()) as u32
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_scsi_changes(id: u32) -> usize {
+    output(|m| {
+        scsi_mut(m, id as usize)
+            .map(|d| x68k_core::sasi::encode(&d.take_pending()))
+            .unwrap_or_default()
+    })
+}
+
+/// Size of a newly created SCSI disk.
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_scsi_blank_size() -> usize {
+    x68k_core::scsi::BLANK_SIZE
 }
 
 /// Size of a newly created hard disk.
@@ -296,12 +378,22 @@ pub extern "C" fn x68k_hdd_supported(len: usize) -> u32 {
     x68k_core::sasi::is_supported(len) as u32
 }
 
-/// Applies the staged changes to the hard disk without marking them dirty.
+fn hdd_mut(m: &mut Machine, slot: usize) -> Option<&mut x68k_core::sasi::HardDisk> {
+    m.bus.sasi.disks.get_mut(slot).and_then(Option::as_mut)
+}
+
+/// Applies the staged changes to slot 0 without marking them dirty.
 #[unsafe(no_mangle)]
 pub extern "C" fn x68k_hdd_apply() -> u32 {
+    x68k_hdd_apply_slot(0)
+}
+
+/// Applies the staged changes to `slot` without marking them dirty.
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_hdd_apply_slot(slot: u32) -> u32 {
     with(|s| {
         let data = std::mem::take(&mut s.staging);
-        let Some(d) = s.machine.as_mut().and_then(|m| m.bus.sasi.disk.as_mut()) else {
+        let Some(d) = s.machine.as_mut().and_then(|m| hdd_mut(m, slot as usize)) else {
             return 0;
         };
         let Some(c) = x68k_core::sasi::decode(&data, d.data.len()) else {
@@ -314,17 +406,31 @@ pub extern "C" fn x68k_hdd_apply() -> u32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn x68k_hdd_dirty() -> u32 {
-    machine(|m| m.bus.sasi.disk.as_ref().is_some_and(|d| d.is_dirty()) as u32)
+    x68k_hdd_dirty_slot(0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_hdd_dirty_slot(slot: u32) -> u32 {
+    machine(|m| {
+        m.bus
+            .sasi
+            .disks
+            .get(slot as usize)
+            .and_then(Option::as_ref)
+            .is_some_and(|d| d.is_dirty()) as u32
+    })
 }
 
 /// Chunks written since the last call, as 4-byte indices and contents.
 #[unsafe(no_mangle)]
 pub extern "C" fn x68k_hdd_changes() -> usize {
+    x68k_hdd_changes_slot(0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_hdd_changes_slot(slot: u32) -> usize {
     output(|m| {
-        m.bus
-            .sasi
-            .disk
-            .as_mut()
+        hdd_mut(m, slot as usize)
             .map(|d| x68k_core::sasi::encode(&d.take_pending()))
             .unwrap_or_default()
     })

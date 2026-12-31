@@ -87,7 +87,7 @@ fn main() {
                     wait(&mut m, &mut rec, 1);
                 }
             }
-            ("h", c) => fs::write(&c[1..], &m.bus.sasi.disk.as_ref().unwrap().data).unwrap(),
+            ("h", c) => fs::write(&c[1..], &m.bus.sasi.disks[0].as_ref().unwrap().data).unwrap(),
             ("o", c) => {
                 let (d, name) = c.split_once(':').unwrap();
                 let d: usize = d.parse().unwrap();

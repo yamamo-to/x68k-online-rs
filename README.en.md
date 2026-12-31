@@ -58,9 +58,11 @@ Symbols are sent by the character you type, so both US and JIS layouts work. If 
 - Supported disk images are XDF (`.xdf`, `.hdm`, `.2hd`), DIM and D88 (`.d88`, `.d68`, `.88d`), plain or inside ZIP and LZH archives. You can drop them onto the page. Choosing several disks for drive 0 fills drives 0 and 1 in name order.
 - **Disks** swaps disks and exports them to files. Anything a game writes is saved in your browser and loaded the next time you open that disk. **Start over** erases those saves.
 - **New blank disk** in the same panel creates a formatted 2HD disk for saving and inserts it into a free drive. These disks are kept per game (shared among disks you open yourself) and survive **Start over**. Remove them with **Delete**.
-- Under **Hard disks** in the same panel, you can attach one SASI hard disk (`.hdf`, up to 64 MB). Choosing one with a drive button or dropping it onto the page attaches it too. Attaching or detaching one while running restarts the machine. With no floppy inserted, it boots from the hard disk.
+- Under **Hard disks** in the same panel, you can attach up to 16 SASI hard disks (`.hdf`, up to 64 MB), in order from HD0. Choosing one with a drive button or dropping it onto the page attaches it too. Human68k uses the extra drives only when the SASI drive count in SRAM (`SWITCH.X`) covers them. Attaching or detaching one while running restarts the machine. With no floppy inserted, it boots from the hard disk.
+- Under **SCSI disks** in the same panel, you can attach up to 7 SCSI disks (`.hds`, up to 900 MB), in order from ID 0. Human68k reads one only when it already has a SCSI driver and a partition. Human68k starts from the floppy and then reads the SCSI disk.
 - Hard disks and anything written to them are kept in your browser. Each game remembers which one is attached. **Export** saves one to a file, and **Revert** restores the contents it had when opened.
 - **New blank hard disk** creates an unformatted 40 MB disk. Run `FORMAT` in Human68k and choose the second item (hard disk). Initialize the drive at 40M with the fourth item, then create a partition with the first.
+- **New blank SCSI disk** creates an unformatted 40 MB SCSI disk. Run `FORMAT` in Human68k, choose the SCSI device, initialize it, then create a partition.
 - **States** keeps up to five snapshots per game. Snapshots can be exported to and loaded from `.x68state` files. Loading one also restores the disk contents. A state saved with a hard disk loads only while the same hard disk is attached.
 - **Controls** changes the keys and gamepad buttons used for the joystick, and assigns X68000 keys to any key.
 - Up to two gamepads work. By default the bottom and top buttons are button 1, the right and left buttons are button 2, and Start is Enter.
@@ -76,11 +78,11 @@ Symbols are sent by the character you type, so both US and JIS layouts work. If 
 
 ## What is emulated
 
-CPU, memory, interrupts, MFP, RTC, DMA, floppy drives (XDF, DIM, D88), one SASI hard disk (HDF), keyboard, two-button joysticks and mouse.
+CPU, memory, interrupts, MFP, RTC, DMA, floppy drives (XDF, DIM, D88), up to 16 SASI hard disks (HDF), up to 7 SCSI hard disks (HDS), keyboard, two-button joysticks and mouse.
 Text, graphics (16, 256 and 65536 colors), sprites and background layers are composed per scanline, including special priority and translucency.
 FM synthesis (YM2151, 8 channels) and ADPCM (MSM6258) play at 44.1 kHz in stereo, with the same balance as px68k's defaults.
 About 40 disk sets and the hardware tests bundled with XEiJ were compared against px68k, and no differences in behavior were found.
-MIDI, the Mercury Unit and SCSI hard disks are not supported. Only the first disk of a multi-disk D88 file is loaded.
+MIDI and the Mercury Unit are not supported. SCSI covers the external board's SPC, IOCS, and hard disks, not MO or CD-ROM. Only the first disk of a multi-disk D88 file is loaded.
 
 Differences from px68k:
 
@@ -93,17 +95,39 @@ Differences from px68k:
 
 ## Building
 
-You need Rust 1.93 or later and Python 3.
+You need Rust 1.93 or later.
 
 ```sh
 rustup target add wasm32-unknown-unknown   # first time only
 ./build.sh
-python3 serve.py                           # http://localhost:8068/
+cargo build -p x68k-native
+./target/debug/x68k --serve                # http://localhost:8068/
+```
+
+A port, host, or `host:port` may follow `--serve`. The default is `127.0.0.1:8068`. Disks written after that are inserted into drive 0, drive 1, the SASI hard disks and the SCSI disks when the page opens. `.hdf` files are attached from HD0, and `.hds` files from ID 0, in filename order.
+
+```sh
+./target/debug/x68k --serve 127.0.0.1 a.xdf b.xdf
+```
+
+Put the usual setup in `x68k.toml` in the current directory. `--config` names another file. Relative paths in the file are resolved from the file's directory. Disks named on the command line replace the disks in the file for that run. A listen address after `--serve` also replaces the one in the file. When `$X68K_MEDIA` is set, it supplies the ROM directory for a native run. For `--serve`, `media` in the settings file is the directory served at `/media/`.
+
+```toml
+media = "media"
+saves = "saves"
+
+[serve]
+host = "127.0.0.1"
+port = 8068
+
+floppy = ["media/disk.xdf"]
+sasi = ["hd0.hdf"]
+scsi = ["boot.hds"]
 ```
 
 ### Loading your own ROMs and disks automatically
 
-If `media/` contains `iplrom.dat`, `cgrom.dat` and `disk.xdf`, they are loaded automatically when served by `serve.py`. `media/` is ignored by Git and left out of published builds.
+If `media/` contains `iplrom.dat`, `cgrom.dat` and `disk.xdf`, they are loaded automatically when the page is opened through `--serve`. `media/` is ignored by Git and left out of published builds.
 
 With `media/games.json`, a game list appears at startup. Open the page with `?game=<id>` to start a game directly. Paths are relative to `media/`. `"mouse": "on"` or `"mouse": "pad"` sets the default mouse mode for a game. `disk` may be a list of files, and `en` holds English text. See `bundle/games.json` for an example.
 
@@ -133,6 +157,8 @@ To use `media/` on a private server, build with `MEDIA=1 ./dist.sh` and put `med
 
 ## Tests
 
+`cargo test` includes the native frontend, so the SDL2 development files are required.
+
 ```sh
 cargo test
 X68K_FAST_LOAD=1 cargo test --test games   # check the games with fast loading on
@@ -153,6 +179,7 @@ X68K_HDD=hdd.hdf cargo run --release --example play -- - - w1200 s:out h:out.hdf
 - `core/tests/audio.rs`: sample counts, FM pitch, panning, volume, envelopes and agreement with the original fmgen, and ADPCM speed, panning and DC removal.
 - `core/tests/disk.rs`: DIM and D88 loading, D88 error flags and formatting, and export of written disks.
 - `core/tests/sasi.rs`: SASI hard disk reads and writes, errors and interrupts, transfer speed, and save states.
+- `core/tests/scsi.rs`: SCSI board SPC and IOCS, boot, driver installation, a Human68k read, a read from a disk prepared with FORMAT, and save states. The Human68k check is skipped unless the firmware is in `media/`.
 - `core/tests/loader.rs`: transfer speed of fast loading and when hurrying is allowed.
 - `core/tests/state.rs`: identical execution after loading a state, and rejection of damaged states.
 - `core/tests/boot.rs`: Human68k boot, keyboard input, waiting with no disk, reset, writes to blank and D88 disks, and formatting and booting a hard disk. Skipped unless `media/` has `iplrom.dat`, `cgrom.dat` and a Human68k `disk.xdf`.
