@@ -38,24 +38,25 @@ export function joinChanges(changes) {
   return out;
 }
 
-// An entry is { key, name, size, savedAt, blank, base, changes }.
+// An entry is { key, name, size, savedAt, blank, built, base, changes }.
 // `base` is the original image (null when blank); it and `changes` are
-// loaded on demand.
-const entry = (key, r) => ({ key, name: r.name, size: r.size, savedAt: r.at ?? 0, blank: !!r.blank, base: null, changes: null });
-const record = (h) => ({ name: h.name, size: h.size, at: h.savedAt, blank: h.blank });
+// loaded on demand. Built images keep their base in memory and store only
+// changed chunks in browser storage.
+const entry = (key, r) => ({ key, name: r.name, size: r.size, savedAt: r.at ?? 0, blank: !!r.blank, built: !!r.built, base: null, changes: null });
+const record = (h) => ({ name: h.name, size: h.size, at: h.savedAt, blank: h.blank, built: h.built });
 
 export async function listHdds(kind = 'hdd') {
   const keys = (await store.keys('disks').catch(() => [])).filter((k) => k.startsWith(`${kind}:`));
   const found = await Promise.all(keys.map(async (k) => {
     const r = await store.get('disks', k).catch(() => null);
-    return r && entry(k, r);
+    return r && !r.built && entry(k, r);
   }));
   return found.filter(Boolean).sort(byName);
 }
 
 export async function loadHdd(h) {
   if (h.changes) return h;
-  const base = h.blank ? null : await gunzip(await store.get('disks', baseKey(h.key)), h.size);
+  const base = (h.blank || h.built) ? h.base : await gunzip(await store.get('disks', baseKey(h.key)), h.size);
   const prefix = chunkKey(h.key, '');
   const keys = (await store.keys('disks')).filter((k) => k.startsWith(prefix));
   const changes = new Map();
@@ -64,6 +65,24 @@ export async function loadHdd(h) {
     if (c?.length === chunkLen(h.size, i)) changes.set(i, c);
   }));
   Object.assign(h, { base, changes });
+  return h;
+}
+
+/** Registers an in-memory built image (e.g. assembled from bundled floppies) and loads its saved changes. */
+export async function registerBuiltHdd(list, { key, name, bytes }) {
+  const existing = list.find((h) => h.key === key);
+  if (existing) {
+    existing.base = bytes;
+    existing.size = bytes.length;
+    existing.built = true;
+    return loadHdd(existing);
+  }
+  const saved = await store.get('disks', key).catch(() => null);
+  const h = entry(key, { name, size: bytes.length, at: saved?.size === bytes.length ? saved.at : 0, built: true });
+  h.base = bytes;
+  await loadHdd(h);
+  list.push(h);
+  list.sort(byName);
   return h;
 }
 
@@ -124,7 +143,8 @@ export function saveHdd(h, bytes) {
   }
   if (!puts.length && !dels.length) return Promise.resolve();
   h.savedAt = h.changes.size ? Date.now() : 0;
-  puts.push([h.key, record(h)]);
+  if (h.built && !h.changes.size) dels.push(h.key);
+  else puts.push([h.key, record(h)]);
   return store.batch('disks', puts, dels);
 }
 
@@ -133,7 +153,7 @@ async function clearChanges(h, drop) {
   const keys = (await store.keys('disks')).filter((k) => k.startsWith(prefix));
   h.savedAt = 0;
   if (h.changes) h.changes = new Map();
-  return drop ? store.batch('disks', [], [...keys, h.key, baseKey(h.key)]) : store.batch('disks', [[h.key, record(h)]], keys);
+  return (drop || h.built) ? store.batch('disks', [], [...keys, h.key, baseKey(h.key)]) : store.batch('disks', [[h.key, record(h)]], keys);
 }
 
 export const revertHdd = (h) => clearChanges(h, false);

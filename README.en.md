@@ -16,7 +16,7 @@ An X68000 emulator built with Rust and WebAssembly that runs in your browser. It
 On the public site you can start these right away:
 
 - Human68k 3.02
-- SX-Window 3.1 (five disks: system, applications 1 and 2, dictionary and extension)
+- SX-Window 3.1 (boots from a hard disk assembled from the five disks: system, applications 1 and 2, dictionary and extension)
 
 IPL ROM 1.0 and these disks were released free of charge by Sharp and other rights holders. `bundle/` holds the unmodified archives distributed by [X68000 LIBRARY](http://retropc.net/x68000/software/sharp/). Read their [terms](http://retropc.net/x68000/software/sharp/license.htm) (Japanese) before use.
 Ten replacement fonts made from the Shinonome fonts, the KH Dot Font and others are included. No real CGROM and no commercial games are included. See [bundle/README.md](bundle/README.md).

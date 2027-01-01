@@ -18,6 +18,10 @@
       "genre": "GUI",
       "cover": "covers/sx-window.png",
       "mouse": "on",
+      "hdd": {
+        "fromDisks": true,
+        "name": "sx-window.hdf"
+      },
       "disk": [
         {
           "file": "sharp/SXWN311I.LZH",
@@ -55,9 +59,9 @@
           }
         }
       ],
-      "note": "マウスで操作する GUI です。B ドライブのアイコンをダブルクリックするとアプリの一覧が開きます。ほかのディスクは「ディスク」で入れ替えられます。",
+      "note": "マウスで操作する GUI です。5 枚のディスクをまとめたハードディスクから起動します。A ドライブのアイコンをダブルクリックするとアプリの一覧が開きます。",
       "en": {
-        "note": "A mouse-driven GUI. Double-click the B drive icon to see its apps. Swap in the other disks under Disks."
+        "note": "A mouse-driven GUI. Boots from a hard disk containing all five disks. Double-click the A drive icon to see its apps."
       }
     }
   ]

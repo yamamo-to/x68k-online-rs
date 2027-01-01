@@ -11,7 +11,8 @@ import { DISK_EXT, HDD_EXT, HDS_EXT, ANY_DISK_EXT, ROM_EXT, isArchive, unpack, b
 import { CGROM_SIZE, initFonts, openFonts, currentFont, hasFonts, forgetFont } from './fonts.js';
 import { games, ipl as listedIpl, loadGames, showLibrary } from './library.js';
 import { openStates } from './states.js';
-import { listHdds, loadHdd, importHdd, createHdd, baseOf, changesOf, imageOf, saveHdd, revertHdd, deleteHdd } from './hdd.js';
+import { listHdds, loadHdd, importHdd, createHdd, registerBuiltHdd, baseOf, changesOf, imageOf, saveHdd, revertHdd, deleteHdd } from './hdd.js';
+import { buildSxWindowHdd } from './sasi-build.js';
 import { $, el, button, confirmButton, note, openPanel, closePanel, panelOpen, when } from './ui.js';
 
 const canvas = $('screen');
@@ -250,8 +251,10 @@ function showHdd() {
   refreshSetup();
 }
 
-async function rememberedHdd(g) {
-  const h = hdds.find((e) => e.key === pref(hddPref(g), ''));
+async function rememberedHdd(g, fallback = null) {
+  const saved = pref(hddPref(g), null);
+  if (saved === null) return fallback;
+  const h = hdds.find((e) => e.key === saved);
   return h ? loadHdd(h).catch(() => null) : null;
 }
 
@@ -366,7 +369,7 @@ function hddSection() {
         try { download(imageOf(await loadHdd(h)), h.name); } catch { openDisks(tr('{0} を読み込めませんでした', h.name)); }
       }, { title: tr('ディスクイメージをファイルに保存') }),
       !h.blank && h.savedAt ? confirmButton(tr('元に戻す'), tr('書き込みを消す'), () => changeHdd(h, revertHdd)) : null,
-      confirmButton(tr('削除'), tr('本当に削除する'), () => changeHdd(h, deleteHdd)))));
+      !h.built ? confirmButton(tr('削除'), tr('本当に削除する'), () => changeHdd(h, deleteHdd)) : null)));
   return [
     el('h3', {}, tr('ハードディスク')),
     ...rows,
@@ -614,6 +617,7 @@ async function openFiles(d, list) {
         set = [];
         const left = !!game;
         setGame(null);
+        if (left) hdds = hdds.filter((e) => !e.built);
         if (!added.length && left) { mounted.fill(null); mounted[0] = await rememberedHdd(null); showHdd(); }
       }
       if (added.length) {
@@ -673,7 +677,15 @@ async function launch(g) {
     const prefix = `game:${g.id}`;
     const made = await Promise.all(files.map((f) => makeDisk(f, prefix)));
     made.forEach((disk, i) => { disk.from = files[i].from; });
-    const attached = await rememberedHdd(g);
+    hdds = hdds.filter((e) => !e.built);
+    const builtHdd = g.hdd?.fromDisks
+      ? await registerBuiltHdd(hdds, {
+        key: `hdd:game:${g.id}`,
+        name: g.hdd.name || `${g.id}.hdf`,
+        bytes: buildSxWindowHdd(files.map((f) => f.bytes)),
+      })
+      : null;
+    const attached = await rememberedHdd(g, builtHdd);
     const attachedScsi = await rememberedScsi(g);
     set = made;
     setGame(g);
@@ -682,11 +694,12 @@ async function launch(g) {
     mountedScsi.fill(null);
     attachedScsi.forEach((h, i) => { if (h && i < mountedScsi.length) mountedScsi[i] = h; });
     showHdd();
-    for (const d of [0, 1]) { disks[d] = set[d] ?? null; showDrive(d); }
+    const bootHdd = !!(g.hdd?.fromDisks && attached);
+    for (const d of [0, 1]) { disks[d] = bootHdd ? null : (set[d] ?? null); showDrive(d); }
     await loadBlanks();
     hideLibrary();
     start(true);
-    if (set.some((m) => m.savedAt)) notify(tr('前回保存したディスクを読み込みました'));
+    if (set.some((m) => m.savedAt) || attached?.savedAt) notify(tr('前回保存したディスクを読み込みました'));
   } catch (err) {
     status(err.message, true);
     if (!$('library').hidden) $('library-note').textContent = err.message;

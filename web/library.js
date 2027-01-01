@@ -41,7 +41,7 @@ export async function loadGames() {
 }
 
 export function showLibrary(savedKeys, launch) {
-  const hasSave = (id) => savedKeys.some((k) => k.startsWith(`game:${id}/`));
+  const hasSave = (id) => savedKeys.some((k) => k.startsWith(`game:${id}/`) || k === `hdd:game:${id}`);
   $('games').classList.toggle('few', games.length <= 2);
   $('games').replaceChildren(...games.map((g) => {
     const cover = el('div', { className: 'cover' }, g.title);
