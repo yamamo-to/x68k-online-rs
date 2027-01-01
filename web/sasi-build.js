@@ -425,7 +425,40 @@ export function buildSxWindowHdd(floppies, size = SASI_20MB) {
   // Add A:\ｼｬｰﾍﾟﾝ and A:\ｼｬｰﾍﾟﾝ\EXCOM to SX-Window's search path.
   replaceText(tree, ['SHELL', 'SXWIN.ENV'], (t) =>
     t.replace(/path=[^\r\n]*/i, 'path=A:\\;A:\\SHELL;A:\\SYS;A:\\\xbc\xac\xb0\xcd\xdf\xdd;A:\\\xbc\xac\xb0\xcd\xdf\xdd\\EXCOM;B:\\;B:\\SHELL'));
+  // Pre-populate SHELL\SYSDTOP.SX so the A: (HDD) icon is visible and cleanly
+  // aligned alongside B: and C: on first boot without manual desktop cleanup.
+  const shell = tree.find((e) => e.dir && e.name.toUpperCase() === 'SHELL');
+  if (shell) {
+    const sysdtop = buildSxWinSysdtop();
+    const entry = makeFatEntry('SYSDTOP.SX', sysdtop);
+    const idx = shell.children.findIndex((e) => e.name.toUpperCase() === 'SYSDTOP.SX');
+    if (idx >= 0) shell.children[idx] = entry;
+    else shell.children.push(entry);
+  }
   return buildSasiImage(tree, size);
+}
+
+/** Builds a clean SX-Window 3.1 SHELL\SYSDTOP.SX with A: (HDD), B:, and C: aligned on the left. */
+function buildSxWinSysdtop() {
+  const env = 'SCROLL=0,0,0\0path=A:\\SHELL\\;A:\\;A:\\SYS\\;A:\\\xbc\xac\xb0\xcd\xdf\xdd\\;A:\\\xbc\xac\xb0\xcd\xdf\xdd\\EXCOM\\;B:\\;B:\\SHELL\\;\0\0';
+  const hdr = [
+    0x80, 0x10, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x04, // 4 system icons
+    0x00, 0x01, 0x00, 0x00, 0x00, 0x00, // SX logo (0, 0)
+    0x00, 0x02, 0x00, 0x00, 0x00, 0x1f, // Monitor (0, 31)
+    0x00, 0x03, 0x00, 0x00, 0x00, 0x3e, // Arrows (0, 62)
+    0x00, 0xfe, 0x00, 0x00, 0x01, 0x4a, // X68 button (0, 330)
+    0x00, 0x00, 0x00, 0x04, // 4 drive/trash icons: A:, B:, C:, @: (trash)
+    0x00, 0x04, 0x41, 0x3a, 0x5c, 0x00, 0x00, 0x00, 0x00, 0x66, // A:\ (0, 102)
+    0x00, 0x04, 0x42, 0x3a, 0x5c, 0x00, 0x00, 0x00, 0x00, 0xac, // B:\ (0, 172)
+    0x00, 0x04, 0x43, 0x3a, 0x5c, 0x00, 0x00, 0x00, 0x00, 0xf2, // C:\ (0, 242)
+    0x00, 0x04, 0x40, 0x3a, 0x5c, 0x00, 0x00, 0x00, 0x01, 0xc0, // @:\ (0, 448)
+    0x00, 0x00, 0x00, env.length,
+  ];
+  const out = new Uint8Array(hdr.length + env.length);
+  out.set(hdr, 0);
+  for (let i = 0; i < env.length; i++) out[hdr.length + i] = env.charCodeAt(i) & 0xff;
+  return out;
 }
 
 function makeFatEntry(filename, data) {
