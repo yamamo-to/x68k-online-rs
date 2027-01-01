@@ -34,7 +34,7 @@ export async function loadGames() {
     // `disk` is one path, or a list of paths or { file, label }; `kernel` is an ELF kernel path.
     games = (data.games ?? []).filter((g) => g.id && (g.disk || g.kernel)).map((g) => localized({
       ...g, id: String(g.id), title: String(g.title || g.id), cover: resolve(g.cover, url),
-      kernel: resolve(g.kernel, url),
+      kernel: resolve(g.kernel, url), scsi: resolve(g.scsi, url),
       disks: g.disk ? [g.disk].flat().map((d) => localized({ en: d.en, label: d.label, url: resolve(d.file ?? d, url) }, 'label')) : [],
     }, 'title', 'genre', 'note'));
   } catch {}
@@ -42,7 +42,7 @@ export async function loadGames() {
 }
 
 export function showLibrary(savedKeys, launch) {
-  const hasSave = (id) => savedKeys.some((k) => k.startsWith(`game:${id}/`) || k === `hdd:game:${id}`);
+  const hasSave = (id) => savedKeys.some((k) => k.startsWith(`game:${id}/`) || k === `hdd:game:${id}` || k === `scsi:game:${id}`);
   $('games').classList.toggle('few', games.length <= 2);
   $('games').replaceChildren(...games.map((g) => {
     const cover = el('div', { className: 'cover' }, g.title);

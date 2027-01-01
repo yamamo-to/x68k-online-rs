@@ -102,7 +102,7 @@ impl Scc {
             return;
         }
         match self.regs_b[1] & 0x18 {
-            0x10 if self.dat_num != 0 => irq.raise(5),
+            0x10 | 0x18 if self.dat_num != 0 => irq.raise(5),
             0x08 if self.dat_num == 3 => irq.raise(5),
             _ => {}
         }
@@ -150,8 +150,8 @@ impl Scc {
                 }
             }
             5 => {
-                self.num_a = data & 15;
-                self.set_a = self.num_a != 0;
+                self.set_a = data & 0xf0 == 0 && (data & 15) != 0;
+                self.num_a = if self.set_a { data & 15 } else { 0 };
             }
             _ => {}
         }

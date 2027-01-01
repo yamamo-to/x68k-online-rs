@@ -1,5 +1,7 @@
-NetBSD/x68k 10.2 INSTALL kernel (netbsd-INSTALL.gz)
-Source: https://cdn.netbsd.org/pub/NetBSD/NetBSD-10.2/x68k/binary/kernel/netbsd-INSTALL.gz
+NetBSD/x68k 10.2 GENERIC kernel (netbsd-GENERIC.gz) and minimal X11 root disk
+image (netbsd-x11.hds.gz), assembled from the official NetBSD/x68k 10.2 binary
+sets (base.tgz, etc.tgz, xbase.tgz, xserver.tgz, xfont.tgz, xetc.tgz).
+Source: https://cdn.netbsd.org/pub/NetBSD/NetBSD-10.2/x68k/binary/
 
 Copyright (c) 1996-2026 The NetBSD Foundation, Inc.
 All rights reserved.

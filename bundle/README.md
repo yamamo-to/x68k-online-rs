@@ -23,8 +23,8 @@ Replacement fonts made from freely redistributable fonts. No real CGROM is inclu
 
 ## netbsd/
 
-[NetBSD/x68k 10.2](https://cdn.netbsd.org/pub/NetBSD/NetBSD-10.2/x68k/binary/kernel/) の RAMDISK 内蔵インストーラカーネル（`netbsd-INSTALL.gz`）です。BSD ライセンスで配布されています。詳細は [netbsd/LICENSE.txt](netbsd/LICENSE.txt) にあります。
-RAMDISK installer kernel (`netbsd-INSTALL.gz`) from NetBSD/x68k 10.2, distributed under the BSD license. See [netbsd/LICENSE.txt](netbsd/LICENSE.txt).
+[NetBSD/x68k 10.2](https://cdn.netbsd.org/pub/NetBSD/NetBSD-10.2/x68k/binary/) の公式 GENERIC カーネル（`netbsd-GENERIC.gz`）と、公式配布セットから構築した最小 X11 ルートディスク（`netbsd-x11.hds.gz`）です。BSD ライセンスで配布されています。詳細は [netbsd/LICENSE.txt](netbsd/LICENSE.txt) にあります。
+Official NetBSD/x68k 10.2 GENERIC kernel (`netbsd-GENERIC.gz`) and a minimal X11 root disk image (`netbsd-x11.hds.gz`) built from the official binary sets, distributed under the BSD license. See [netbsd/LICENSE.txt](netbsd/LICENSE.txt).
 
 ## covers/
 

@@ -30,6 +30,7 @@ let font = null; // Replacement CGROM, or null for the base one.
 let set = [];
 let game = null; // Library entry being played.
 let kernel = null; // Direct-boot ELF kernel bytes, if any.
+let kernelBootdev = 0;
 const disks = [null, null];
 // Hard disks kept in the browser, and the one attached.
 let hdds = [], mounted = Array(16).fill(null);
@@ -44,7 +45,7 @@ const HURRY_MS = 10;
 let fastLoad = pref('fast-load', true) !== false;
 let hurrying = false, inputHeld = false;
 const ENTER = 0x1d;
-let x, running = false, fast = false, last = 0, acc = 0, frames = 0, fpsAt = 0, holdUntil = 0, loading = false;
+let x, running = false, fast = false, last = 0, acc = 0, frames = 0, fpsAt = 0, holdUntil = 0, loading = false, frameMs = 0;
 
 function status(text, error = false, hold = error) {
   $('status').textContent = text;
@@ -403,12 +404,17 @@ const scsiPref = (g = game) => (g ? `scsi:game:${g.id}` : 'scsi');
 const isScsi = (f) => HDS_EXT.test(f.name) && !!f.bytes && !!x.x68k_scsi_supported(f.bytes.length);
 const scsiSlot = (h) => mountedScsi.indexOf(h);
 
-async function rememberedScsi(g) {
-  const keys = String(pref(scsiPref(g), '')).split(',').filter(Boolean);
-  return Promise.all(keys.map(async (key) => {
+async function rememberedScsi(g, fallback = []) {
+  const saved = pref(scsiPref(g), null);
+  if (saved === null) return fallback;
+  const keys = String(saved).split(',').filter(Boolean);
+  const loaded = (await Promise.all(keys.map(async (key) => {
     const h = scsis.find((e) => e.key === key);
     return h ? loadHdd(h).catch(() => null) : null;
-  }));
+  }))).filter(Boolean);
+  const built = fallback[0];
+  if (built && loaded.length && !loaded.includes(built)) return [built, ...loaded];
+  return loaded;
 }
 
 function rememberScsi() {
@@ -517,7 +523,7 @@ function scsiSection() {
         try { download(imageOf(await loadHdd(h)), h.name); } catch { openDisks(tr('{0} を読み込めませんでした', h.name)); }
       }, { title: tr('ディスクイメージをファイルに保存') }),
       !h.blank && h.savedAt ? confirmButton(tr('元に戻す'), tr('書き込みを消す'), () => changeScsi(h, revertHdd)) : null,
-      confirmButton(tr('削除'), tr('本当に削除する'), () => changeScsi(h, deleteHdd)))));
+      !h.built ? confirmButton(tr('削除'), tr('本当に削除する'), () => changeScsi(h, deleteHdd)) : null)));
   return [
     el('h3', {}, tr('SCSI ディスク')),
     ...rows,
@@ -620,7 +626,11 @@ async function openFiles(d, list) {
         const left = !!game;
         setGame(null);
         kernel = null;
-        if (left) hdds = hdds.filter((e) => !e.built);
+        kernelBootdev = 0;
+        if (left) {
+          hdds = hdds.filter((e) => !e.built);
+          scsis = scsis.filter((e) => !e.built);
+        }
         if (!added.length && left) { mounted.fill(null); mounted[0] = await rememberedHdd(null); showHdd(); }
       }
       if (added.length) {
@@ -675,6 +685,12 @@ async function launch(g) {
       const raw = await fetchBytes(g.kernel);
       nextKernel = (raw[0] === 0x1f && raw[1] === 0x8b) ? await gunzip(raw, 12 << 20) : raw;
     }
+    let nextScsiBytes = null, nextScsiName = null;
+    if (g.scsi) {
+      const raw = await fetchBytes(g.scsi);
+      nextScsiBytes = (raw[0] === 0x1f && raw[1] === 0x8b) ? await gunzip(raw, 256 << 20) : raw;
+      nextScsiName = decodeURIComponent(new URL(g.scsi).pathname.split('/').pop()).replace(/\.gz$/i, '');
+    }
     const files = (await Promise.all(g.disks.map(async (d) => {
       const name = decodeURIComponent(new URL(d.url).pathname.split('/').pop());
       return (await expand([{ name, bytes: await fetchBytes(d.url) }], DISK_EXT)).map((f) => ({ ...f, from: d }));
@@ -686,6 +702,7 @@ async function launch(g) {
     const made = await Promise.all(files.map((f) => makeDisk(f, prefix)));
     made.forEach((disk, i) => { disk.from = files[i].from; });
     hdds = hdds.filter((e) => !e.built);
+    scsis = scsis.filter((e) => !e.built);
     const builtHdd = g.hdd?.fromDisks
       ? await registerBuiltHdd(hdds, {
         key: `hdd:game:${g.id}`,
@@ -693,10 +710,18 @@ async function launch(g) {
         bytes: buildSxWindowHdd(files.map((f) => f.bytes)),
       })
       : null;
+    const builtScsi = nextScsiBytes
+      ? await registerBuiltHdd(scsis, {
+        key: `scsi:game:${g.id}`,
+        name: nextScsiName,
+        bytes: nextScsiBytes,
+      })
+      : null;
     const attached = await rememberedHdd(g, builtHdd);
-    const attachedScsi = await rememberedScsi(g);
+    const attachedScsi = await rememberedScsi(g, builtScsi ? [builtScsi] : []);
     set = made;
     kernel = nextKernel;
+    kernelBootdev = Number(g.bootdev ?? 0) >>> 0;
     setGame(g);
     mounted.fill(null);
     mounted[0] = attached;
@@ -708,7 +733,9 @@ async function launch(g) {
     await loadBlanks();
     hideLibrary();
     start(true);
-    if (set.some((m) => m.savedAt) || attached?.savedAt) notify(tr('前回保存したディスクを読み込みました'));
+    if (set.some((m) => m.savedAt) || attached?.savedAt || attachedScsi.some((h) => h?.savedAt)) {
+      notify(tr('前回保存したディスクを読み込みました'));
+    }
   } catch (err) {
     status(err.message, true);
     if (!$('library').hidden) $('library-note').textContent = err.message;
@@ -897,7 +924,7 @@ function start(discard = false) {
   mountScsi();
   if (kernel) {
     stage(kernel);
-    if (!x.x68k_boot_kernel()) {
+    if (!x.x68k_boot_kernel(kernelBootdev, 0)) {
       status(tr('カーネルを起動できませんでした'), true);
       return;
     }
@@ -942,6 +969,14 @@ function runFrame(render) {
   frames++;
 }
 
+const machineSpec = () => (running && x?.x68k_cpu_kind
+  ? `${x.x68k_cpu_kind()} ${x.x68k_clock_mhz()}MHz · ${x.x68k_ram_mb()}MB`
+  : '');
+const withSpec = (text) => {
+  const s = machineSpec();
+  return s ? `${s} · ${text}` : text;
+};
+
 // Held input keeps the normal pace, so that key repeat is not sped up.
 const hurry = () => !!x.x68k_hurrying() && !inputHeld && !held.size && !mouse.sent;
 
@@ -972,10 +1007,18 @@ function tick(t) {
     acc = 0;
     ran = true;
   } else {
+    const budget = performance.now() + 16;
     for (let step = x.x68k_frame_seconds(); acc >= step; step = x.x68k_frame_seconds()) {
       acc -= step;
-      runFrame(acc < step);
+      const more = acc >= step && performance.now() + frameMs < budget;
+      const t0 = performance.now();
+      runFrame(!more);
+      frameMs = frameMs ? frameMs * 0.8 + (performance.now() - t0) * 0.2 : performance.now() - t0;
       ran = true;
+      if (!more) {
+        if (acc >= step) acc = 0;
+        break;
+      }
     }
   }
   if (ran) { tapped = 0; pumpAudio(); draw(); }
@@ -984,10 +1027,10 @@ function tick(t) {
     hurrying = now;
     frames = 0;
     fpsAt = t;
-    if (t >= holdUntil) status(now ? tr('高速読み込み中') : tr('実行中'));
+    if (t >= holdUntil) status(withSpec(now ? tr('高速読み込み中') : tr('実行中')));
   }
   if (t - fpsAt >= 1000) {
-    if (t >= holdUntil) status(hurrying ? tr('高速読み込み中') : `${Math.round((frames * 1000) / (t - fpsAt))} fps`);
+    if (t >= holdUntil) status(withSpec(hurrying ? tr('高速読み込み中') : `${Math.round((frames * 1000) / (t - fpsAt))} fps`));
     frames = 0;
     fpsAt = t;
     flushDisks();

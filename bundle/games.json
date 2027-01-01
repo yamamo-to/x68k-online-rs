@@ -66,13 +66,16 @@
     },
     {
       "id": "netbsd",
-      "title": "NetBSD/x68k 10.2",
+      "title": "NetBSD/x68k 10.2 (X11)",
       "genre": "OS",
       "cover": "covers/netbsd.png",
-      "kernel": "netbsd/netbsd-INSTALL.gz",
-      "note": "68040 モードで動く UNIX 系 OS です。メニューで x を押すとシェルを使えます（ネットワークなし）。",
+      "mouse": "on",
+      "kernel": "netbsd/netbsd-GENERIC.gz",
+      "bootdev": "0xa1100204",
+      "scsi": "netbsd/netbsd-x11.hds.gz",
+      "note": "68040 モード（28MB RAM）で動く UNIX 系 OS です。X11（twm・xterm・xeyes）が自動で起動します（起動に少し時間がかかるので「早送り」が便利です・ネットワークなし）。",
       "en": {
-        "note": "A Unix-like OS running in 68040 mode. Press x in the menu to drop to a shell (offline)."
+        "note": "A Unix-like OS running in 68040 mode (28 MB RAM). Starts X11 (twm, xterm and xeyes) automatically (use Fast forward during boot; offline)."
       }
     }
   ]

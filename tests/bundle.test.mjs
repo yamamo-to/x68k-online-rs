@@ -62,9 +62,10 @@ test('bundled fonts are complete and licensed', () => {
   }
 });
 
-test('bundled NetBSD kernel is licensed', () => {
+test('bundled NetBSD kernel and X11 root disk are licensed', () => {
   const license = read('netbsd/LICENSE.txt').toString();
   assert.match(license, /The NetBSD Foundation/);
   assert.ok(sums.has('netbsd/LICENSE.txt'));
-  assert.ok(sums.has('netbsd/netbsd-INSTALL.gz'));
+  assert.ok(sums.has('netbsd/netbsd-GENERIC.gz'));
+  assert.ok(sums.has('netbsd/netbsd-x11.hds.gz'));
 });

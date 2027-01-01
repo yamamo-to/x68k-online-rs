@@ -17,7 +17,7 @@ Rust と WebAssembly で作った、ブラウザで動く X68000 エミュレー
 
 - Human68k 3.02
 - SX-Window 3.1（システム、アプリケーション 1・2、辞書、拡張の 5 枚組をまとめたハードディスクから起動）
-- NetBSD/x68k 10.2（68040 モードで動く RAMDISK インストーラ／シェル環境、オフライン）
+- NetBSD/x68k 10.2 (X11)（68040 モードで動く最小 X11 ルートディスク付き、オフライン）
 
 IPL ROM 1.0 とこれらのディスクは、シャープ株式会社などが無償公開したソフトウェアです。[X68000 LIBRARY](http://retropc.net/x68000/software/sharp/) で配布されているアーカイブを無改変で `bundle/` に収録しています。使う前に[許諾条件](http://retropc.net/x68000/software/sharp/license.htm)をお読みください。
 フォントには、東雲フォントや KHドットフォントなどから作った 10 書体の代替フォントを使います。実機の CGROM と市販ゲームは含みません。詳しくは [bundle/README.md](bundle/README.md) をご覧ください。

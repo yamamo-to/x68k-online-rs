@@ -83,12 +83,12 @@ pub extern "C" fn x68k_reset() {
 
 /// Boots a staged NetBSD/x68k ELF kernel directly in MC68040 mode.
 #[unsafe(no_mangle)]
-pub extern "C" fn x68k_boot_kernel() -> u32 {
+pub extern "C" fn x68k_boot_kernel(bootdev: u32, boothowto: u32) -> u32 {
     with(|s| {
         let data = std::mem::take(&mut s.staging);
         s.machine
             .as_mut()
-            .is_some_and(|m| m.boot_netbsd_elf(&data)) as u32
+            .is_some_and(|m| m.boot_netbsd_elf(&data, bootdev, boothowto)) as u32
     })
 }
 
@@ -178,6 +178,21 @@ pub extern "C" fn x68k_mouse_move(dx: i32, dy: i32) {
 #[unsafe(no_mangle)]
 pub extern "C" fn x68k_mouse_buttons(bits: u32) {
     machine(|m| m.mouse_buttons(bits as u8))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_cpu_kind() -> u32 {
+    machine(|m| if m.bus.addr_32bit { 68040 } else { 68000 })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_clock_mhz() -> u32 {
+    machine(|m| m.clock_mhz.max(0) as u32)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_ram_mb() -> u32 {
+    machine(|m| ((m.ram_size as usize + m.bus.ext_ram.len()) >> 20) as u32)
 }
 
 /// Replaces the font ROM of the running machine with the staged bytes.

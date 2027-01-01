@@ -78,9 +78,12 @@ pub struct Bus {
     pub fault: u8,
     pub icount: i32,
     pub reset_overlay: bool,
-    /// When true (68030 mode), addresses >= 16 MB raise a bus error instead of wrapping.
+    /// When true (68040 mode), addresses >= 16 MB access `ext_ram` or raise a bus error.
     #[serde(skip)]
     pub addr_32bit: bool,
+    /// Optional TS-6BE16 / XM6i extended RAM mapped at 0x0100_0000 in 68040 mode.
+    #[serde(skip)]
+    pub ext_ram: Vec<u8>,
 }
 
 impl Bus {
@@ -127,6 +130,7 @@ impl Bus {
             icount: 0,
             reset_overlay: false,
             addr_32bit: false,
+            ext_ram: Vec::new(),
         }
     }
 
@@ -415,6 +419,10 @@ impl Bus {
     #[inline]
     pub fn rd8(&mut self, adr: u32) -> u8 {
         if self.addr_32bit && adr >= 0x0100_0000 {
+            let off = (adr - 0x0100_0000) as usize;
+            if off < self.ext_ram.len() {
+                return self.ext_ram[off];
+            }
             return self.bus_err(1);
         }
         let a = adr & 0xffffff;
@@ -539,7 +547,12 @@ impl Bus {
     #[inline]
     pub fn wr8(&mut self, adr: u32, v: u8) {
         if self.addr_32bit && adr >= 0x0100_0000 {
-            self.bus_err(2);
+            let off = (adr - 0x0100_0000) as usize;
+            if off < self.ext_ram.len() {
+                self.ext_ram[off] = v;
+            } else {
+                self.bus_err(2);
+            }
             return;
         }
         let a = adr & 0xffffff;
@@ -665,6 +678,10 @@ impl Bus {
     #[inline]
     fn rd(&mut self, adr: u32, n: u32) -> u32 {
         if self.addr_32bit && adr >= 0x0100_0000 {
+            let off = (adr - 0x0100_0000) as usize;
+            if off + n as usize <= self.ext_ram.len() {
+                return (0..n as usize).fold(0, |v, i| (v << 8) | self.ext_ram[off + i] as u32);
+            }
             self.bus_err(1);
             return 0;
         }
@@ -679,7 +696,14 @@ impl Bus {
     #[inline]
     fn wr(&mut self, adr: u32, n: u32, v: u32) {
         if self.addr_32bit && adr >= 0x0100_0000 {
-            self.bus_err(2);
+            let off = (adr - 0x0100_0000) as usize;
+            if off + n as usize <= self.ext_ram.len() {
+                for i in 0..n {
+                    self.ext_ram[off + i as usize] = (v >> (8 * (n - 1 - i))) as u8;
+                }
+            } else {
+                self.bus_err(2);
+            }
             return;
         }
         let a = adr & 0xffffff;

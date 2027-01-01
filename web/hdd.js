@@ -42,8 +42,8 @@ export function joinChanges(changes) {
 // `base` is the original image (null when blank); it and `changes` are
 // loaded on demand. Built images keep their base in memory and store only
 // changed chunks in browser storage.
-const entry = (key, r) => ({ key, name: r.name, size: r.size, savedAt: r.at ?? 0, blank: !!r.blank, built: !!r.built, base: null, changes: null });
-const record = (h) => ({ name: h.name, size: h.size, at: h.savedAt, blank: h.blank, built: h.built });
+const entry = (key, r) => ({ key, name: r.name, size: r.size, savedAt: r.at ?? 0, blank: !!r.blank, built: !!r.built, baseHash: r.baseHash ?? '', base: null, changes: null });
+const record = (h) => ({ name: h.name, size: h.size, at: h.savedAt, blank: h.blank, built: h.built, ...(h.baseHash ? { baseHash: h.baseHash } : {}) });
 
 export async function listHdds(kind = 'hdd') {
   const keys = (await store.keys('disks').catch(() => [])).filter((k) => k.startsWith(`${kind}:`));
@@ -70,16 +70,21 @@ export async function loadHdd(h) {
 
 /** Registers an in-memory built image (e.g. assembled from bundled floppies) and loads its saved changes. */
 export async function registerBuiltHdd(list, { key, name, bytes }) {
+  const baseHash = await digest(bytes);
   const existing = list.find((h) => h.key === key);
   if (existing) {
+    if (existing.baseHash && existing.baseHash !== baseHash) await clearChanges(existing, false);
     existing.base = bytes;
     existing.size = bytes.length;
+    existing.baseHash = baseHash;
     existing.built = true;
     return loadHdd(existing);
   }
   const saved = await store.get('disks', key).catch(() => null);
-  const h = entry(key, { name, size: bytes.length, at: saved?.size === bytes.length ? saved.at : 0, built: true });
+  const stale = !!saved && (saved.size !== bytes.length || saved.baseHash !== baseHash);
+  const h = entry(key, { name, size: bytes.length, at: stale ? 0 : (saved?.at ?? 0), built: true, baseHash });
   h.base = bytes;
+  if (stale) await clearChanges(h, false);
   await loadHdd(h);
   list.push(h);
   list.sort(byName);

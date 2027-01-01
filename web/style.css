@@ -32,7 +32,10 @@ body.dragging main { outline: 2px dashed var(--accent); outline-offset: -6px; }
 #screen:focus { outline-color: var(--accent); }
 #screen.mouse { touch-action: none; cursor: crosshair; }
 footer { padding: 6px 14px; font-size: 12px; color: #999; text-align: center; min-height: 16px; }
-:fullscreen main { padding: 0; background: #000; }
+:fullscreen header, :fullscreen footer,
+:-webkit-full-screen header, :-webkit-full-screen footer { display: none; }
+:fullscreen main, :-webkit-full-screen main { padding: 0; background: #000; }
+:fullscreen #screen, :-webkit-full-screen #screen { outline: none; }
 
 .note { font-size: 13px; color: #a0a3aa; line-height: 1.5; margin: 4px 0 10px; }
 small { display: block; font-size: 12px; color: #a0a3aa; }

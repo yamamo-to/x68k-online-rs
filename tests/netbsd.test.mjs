@@ -1,4 +1,4 @@
-// Verifies direct-booting the bundled NetBSD/x68k 10.2 kernel on the WASM emulator.
+// Verifies direct-booting the bundled NetBSD/x68k 10.2 GENERIC kernel with its X11 SCSI disk.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,7 +8,7 @@ import { unpack, ROM_EXT } from '../web/files.js';
 const bundle = new URL('../bundle/', import.meta.url);
 const readBundle = (f) => new Uint8Array(fs.readFileSync(new URL(f, bundle)));
 
-test('bundled NetBSD/x68k 10.2 kernel boots to console on the WASM emulator', async (t) => {
+test('bundled NetBSD/x68k 10.2 GENERIC kernel mounts its X11 SCSI root on the WASM emulator', async (t) => {
   const wasmPath = new URL('../web/x68k.wasm', import.meta.url);
   if (!fs.existsSync(wasmPath)) {
     t.skip('web/x68k.wasm not built');
@@ -16,7 +16,8 @@ test('bundled NetBSD/x68k 10.2 kernel boots to console on the WASM emulator', as
   }
   const [ipl] = await unpack(readBundle('sharp/X68BIOSE.LZH'), ROM_EXT);
   const cg = new Uint8Array(zlib.gunzipSync(readBundle('fonts/shinonome.gz')));
-  const elf = new Uint8Array(zlib.gunzipSync(readBundle('netbsd/netbsd-INSTALL.gz')));
+  const elf = new Uint8Array(zlib.gunzipSync(readBundle('netbsd/netbsd-GENERIC.gz')));
+  const hds = new Uint8Array(zlib.gunzipSync(readBundle('netbsd/netbsd-x11.hds.gz')));
 
   const { instance } = await WebAssembly.instantiate(fs.readFileSync(wasmPath), {});
   const x = instance.exports;
@@ -27,11 +28,13 @@ test('bundled NetBSD/x68k 10.2 kernel boots to console on the WASM emulator', as
   stage(ipl.bytes); x.x68k_load_rom(0);
   stage(cg); x.x68k_load_rom(1);
   assert.equal(x.x68k_create(Date.now() / 1000), 0);
+  stage(hds);
+  assert.equal(x.x68k_attach_scsi_id(0), 1);
   stage(elf);
-  assert.equal(x.x68k_boot_kernel(), 1);
+  assert.equal(x.x68k_boot_kernel(0xa1100204, 0), 1);
   x.x68k_set_audio(0);
   x.x68k_set_render(0);
-  for (let i = 0; i < 899; i++) x.x68k_run_frame();
+  for (let i = 0; i < 599; i++) x.x68k_run_frame();
   x.x68k_set_render(1);
   x.x68k_run_frame();
 
@@ -43,4 +46,8 @@ test('bundled NetBSD/x68k 10.2 kernel boots to console on the WASM emulator', as
     if (fb[i] > 128 || fb[i + 1] > 128 || fb[i + 2] > 128) lit++;
   }
   assert.ok(lit > 5000, `expected NetBSD console text, got ${lit} lit pixels`);
+
+  // Confirm root on sd0c (ffs) appeared in kernel dmesg.
+  const mem = Buffer.from(x.memory.buffer);
+  assert.ok(mem.includes('root on sd0c'), 'expected root on sd0c in dmesg');
 });

@@ -93,11 +93,13 @@ impl Machine {
             self.clock_mhz = 25;
             self.ram_size = 12 << 20;
             self.bus.addr_32bit = true;
+            self.bus.ext_ram = vec![0; 16 << 20];
         } else {
             self.cpu.set_cpu_type(CpuType::M68000);
             self.clock_mhz = 10;
             self.ram_size = 4 << 20;
             self.bus.addr_32bit = false;
+            self.bus.ext_ram.clear();
         }
         self.bus.set_ram_size(self.ram_size);
         self.reset();
@@ -105,7 +107,7 @@ impl Machine {
 
     /// Loads a NetBSD/x68k m68k ELF kernel directly into RAM at 0x0 and starts it
     /// in MC68040 + MMU/FPU mode (12 MB RAM) using NetBSD's `exec_image.S` ABI.
-    pub fn boot_netbsd_elf(&mut self, elf: &[u8]) -> bool {
+    pub fn boot_netbsd_elf(&mut self, elf: &[u8], bootdev: u32, boothowto: u32) -> bool {
         if elf.len() < 52 || &elf[0..4] != b"\x7fELF" || elf[4] != 1 || elf[5] != 2 {
             return false;
         }
@@ -166,6 +168,8 @@ impl Machine {
         write_u32(&mut self.bus.ram, sp + 12, end_addr);
 
         self.cpu.dar = [0; 16];
+        self.cpu.dar[6] = bootdev;
+        self.cpu.dar[7] = boothowto;
         self.cpu.dar[15] = sp;
         self.cpu.sp = [sp; 8];
         self.cpu.vbr = 0;
@@ -296,6 +300,9 @@ impl Machine {
     /// Moves the mouse by a relative amount. Large moves are spread over
     /// several packets.
     pub fn mouse_move(&mut self, dx: i32, dy: i32) {
+        if dx != 0 || dy != 0 {
+            self.loader.input();
+        }
         self.bus.scc.mouse_move(dx, dy);
     }
 
