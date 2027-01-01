@@ -182,7 +182,12 @@ pub extern "C" fn x68k_mouse_buttons(bits: u32) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn x68k_cpu_kind() -> u32 {
-    machine(|m| if m.bus.addr_32bit { 68040 } else { 68000 })
+    machine(|m| m.cpu_kind())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_set_cpu_68030(on: u32) {
+    machine(|m| m.set_cpu_68030(on != 0))
 }
 
 #[unsafe(no_mangle)]

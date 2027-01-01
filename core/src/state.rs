@@ -204,6 +204,7 @@ impl Machine {
             CpuType::M68000 => {
                 s.cpu.address_mask == 0x00ff_ffff && s.cpu.is_pre_68020 && !s.cpu.has_pmmu
             }
+            CpuType::M68030 => !s.cpu.is_pre_68020,
             CpuType::M68040 => {
                 s.cpu.address_mask == 0xffff_ffff && !s.cpu.is_pre_68020 && s.cpu.has_pmmu
             }
@@ -252,7 +253,7 @@ impl Machine {
             self.bus.scsi.restore(&changes);
         }
         self.cpu = s.cpu;
-        self.bus.addr_32bit = self.cpu.cpu_type != CpuType::M68000;
+        self.bus.addr_32bit = self.cpu.cpu_type == CpuType::M68040;
         self.clock_mhz = s.clock_mhz;
         self.ram_size = s.ram_size;
         self.clk_used = s.clk_used;

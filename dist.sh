@@ -40,7 +40,7 @@ cp NOTICE.md dist/about/NOTICE.txt
 cp -R licenses dist/about/licenses
 if [ $bundled = true ]; then
   # Copy only the checked files.
-  for f in games.json fonts/fonts.json README.md SHA256SUMS $(cut -c67- bundle/SHA256SUMS); do
+  for f in catalog.json fonts/fonts.json README.md SHA256SUMS $(cut -c67- bundle/SHA256SUMS); do
     mkdir -p "dist/bundle/$(dirname "$f")"
     cp "bundle/$f" "dist/bundle/$f"
   done

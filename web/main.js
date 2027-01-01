@@ -13,6 +13,7 @@ import { games, ipl as listedIpl, loadGames, showLibrary } from './library.js';
 import { openStates } from './states.js';
 import { listHdds, loadHdd, importHdd, createHdd, registerBuiltHdd, baseOf, changesOf, imageOf, saveHdd, revertHdd, deleteHdd } from './hdd.js';
 import { buildSxWindowHdd, buildLinuxHdd, buildXcHdd } from './sasi-build.js';
+import { buildDoomScsi, patchFloppyAutoexec } from './scsi-build.js';
 import { $, el, button, confirmButton, note, openPanel, closePanel, panelOpen, when } from './ui.js';
 
 const canvas = $('screen');
@@ -29,6 +30,7 @@ let font = null; // Replacement CGROM, or null for the base one.
 // Disks created here have `blank` set and no original.
 let set = [];
 let game = null; // Library entry being played.
+let gameIpl = null; // Per-game IPL ROM override (e.g. X68030 IPLROM30.DAT).
 let kernel = null; // Direct-boot ELF kernel bytes, if any.
 let kernelBootdev = 0;
 const disks = [null, null];
@@ -109,7 +111,7 @@ const romRank = (f) => (/^(iplrom|cgrom)\.(dat|rom|bin)$/i.test(f.name) ? 0 : /3
 
 function useRom(kind, { bytes, name }) {
   if (!acceptRom(kind, bytes, name)) return false;
-  store.put('roms', kind, { name, bytes }).catch(() => {});
+  store.put('roms', kind, { name, bytes }).catch(() => { });
   savedRoms = true;
   if (kind === 'cgrom') { font = null; forgetFont(); showFont(); refreshSetup(); }
   return true;
@@ -364,7 +366,7 @@ function hddSection() {
   const rows = hdds.map((h, i) => el('div', { className: 'disk', 'data-hdd': i },
     el('strong', {}, h.name),
     el('small', {}, [`${Math.round(h.size / (1 << 20))}MB`, hddSlot(h) >= 0 ? tr('HD{0} に接続中', hddSlot(h)) : tr('未接続'),
-      h.savedAt ? tr('{0} に保存', when(h.savedAt)) : tr('書き込みなし')].join(tr('　／　'))),
+    h.savedAt ? tr('{0} に保存', when(h.savedAt)) : tr('書き込みなし')].join(tr('　／　'))),
     el('div', { className: 'row' },
       hddSlot(h) >= 0 ? button(tr('外す'), () => detachHdd(h)) : button(tr('接続'), () => attachHdd(h)),
       button(tr('書き出す'), async () => {
@@ -516,7 +518,7 @@ function scsiSection() {
   const rows = scsis.map((h, i) => el('div', { className: 'disk', 'data-scsi': i },
     el('strong', {}, h.name),
     el('small', {}, [`${Math.round(h.size / (1 << 20))}MB`, scsiSlot(h) >= 0 ? tr('SC{0} に接続中', scsiSlot(h)) : tr('未接続'),
-      h.savedAt ? tr('{0} に保存', when(h.savedAt)) : tr('書き込みなし')].join(tr('　／　'))),
+    h.savedAt ? tr('{0} に保存', when(h.savedAt)) : tr('書き込みなし')].join(tr('　／　'))),
     el('div', { className: 'row' },
       scsiSlot(h) >= 0 ? button(tr('外す'), () => detachScsi(h)) : button(tr('接続'), () => attachScsi(h)),
       button(tr('書き出す'), async () => {
@@ -626,6 +628,7 @@ async function openFiles(d, list) {
         const left = !!game;
         setGame(null);
         kernel = null;
+        gameIpl = null;
         kernelBootdev = 0;
         if (left) {
           hdds = hdds.filter((e) => !e.built);
@@ -680,21 +683,42 @@ async function launch(g) {
   openAudio();
   status(tr('{0} を読み込み中…', g.title));
   try {
+    let nextIpl = null;
+    if (g.ipl) {
+      const raw = await fetchBytes(g.ipl);
+      const found = isArchive(raw)
+        ? (await unpack(raw, ROM_EXT)).find((f) => f.bytes.length === sizes.ipl)
+        : (raw.length === sizes.ipl ? { bytes: raw } : null);
+      if (!found) throw new Error(tr('ROM を読み込めませんでした'));
+      nextIpl = found.bytes;
+    }
     let nextKernel = null;
     if (g.kernel) {
       const raw = await fetchBytes(g.kernel);
       nextKernel = (raw[0] === 0x1f && raw[1] === 0x8b) ? await gunzip(raw, 12 << 20) : raw;
     }
     let nextScsiBytes = null, nextScsiName = null;
-    if (g.scsi) {
+    if (typeof g.scsi === 'string') {
       const raw = await fetchBytes(g.scsi);
       nextScsiBytes = (raw[0] === 0x1f && raw[1] === 0x8b) ? await gunzip(raw, 256 << 20) : raw;
       nextScsiName = decodeURIComponent(new URL(g.scsi).pathname.split('/').pop()).replace(/\.gz$/i, '');
+    } else if (g.scsi?.builder === 'doom') {
+      const [drv, exe, wadRaw] = await Promise.all([
+        fetchBytes(g.scsi.driver),
+        fetchBytes(g.scsi.exe),
+        fetchBytes(g.scsi.wad),
+      ]);
+      const wad = (wadRaw[0] === 0x1f && wadRaw[1] === 0x8b) ? await gunzip(wadRaw, 64 << 20) : wadRaw;
+      nextScsiBytes = buildDoomScsi(drv, exe, wad);
+      nextScsiName = g.scsi.name || `${g.id}.hds`;
     }
     const files = (await Promise.all(g.disks.map(async (d) => {
       const name = decodeURIComponent(new URL(d.url).pathname.split('/').pop());
       return (await expand([{ name, bytes: await fetchBytes(d.url) }], DISK_EXT)).map((f) => ({ ...f, from: d }));
     }))).flat();
+    if (g.autoexec && files[0]) {
+      files[0] = { ...files[0], bytes: patchFloppyAutoexec(files[0].bytes, g.autoexec) };
+    }
     const bad = files.find((f) => !supported(f.bytes));
     if (bad) throw new Error(tr('{0} は対応していない形式です', bad.name));
     await flushDisks();
@@ -731,6 +755,7 @@ async function launch(g) {
     const attached = await rememberedHdd(g, builtHdd);
     const attachedScsi = await rememberedScsi(g, builtScsi ? [builtScsi] : []);
     set = made;
+    gameIpl = nextIpl;
     kernel = nextKernel;
     kernelBootdev = Number(g.bootdev ?? 0) >>> 0;
     setGame(g);
@@ -779,7 +804,7 @@ function openDisks(message) {
       if (!disk.original) continue;
       disk.bytes = disk.original;
       disk.savedAt = 0;
-      await store.del('disks', disk.key).catch(() => {});
+      await store.del('disks', disk.key).catch(() => { });
     }
     const own = set.filter((d) => !d.blank);
     if (game) for (const d of [0, 1]) { disks[d] = own[d] ?? null; showDrive(d); }
@@ -922,13 +947,14 @@ function setFast(on) {
 // `discard` skips saving when the caller has already saved or replaced the disks.
 function start(discard = false) {
   if (!discard) flushDisks();
-  stage(roms.ipl); x.x68k_load_rom(0);
+  stage(gameIpl ?? roms.ipl); x.x68k_load_rom(0);
   stage(font ?? roms.cgrom); x.x68k_load_rom(1);
   const now = new Date();
   if (x.x68k_create(Math.floor(now.getTime() / 1000) - now.getTimezoneOffset() * 60) !== 0) {
     status(tr('ROM を読み込めませんでした'), true);
     return;
   }
+  if (game?.cpu === 68030) x.x68k_set_cpu_68030(1);
   if (game?.ram) x.x68k_set_ram_mb(game.ram);
   if (game?.clock) x.x68k_set_clock_mhz(game.clock);
   x.x68k_set_fast_load(fastLoad ? 1 : 0);
@@ -1081,7 +1107,7 @@ function hint() {
   else if (mouse.mode === 'on') {
     parts.push(mouse.free ? tr('画面の上でマウスを操作できます')
       : matchMedia('(pointer: coarse)').matches ? tr('なぞって移動、タップでクリック、2 本指のタップで右クリック')
-      : tr('画面をクリックするとマウスを操作できます'));
+        : tr('画面をクリックするとマウスを操作できます'));
   }
   if (mouse.mode === 'pad') parts.push(tr('{0} でポインタを移動、{1} で左クリック、{2} で右クリック', k.slice(0, 4).join(' '), k[4], k[5]));
   else if ($('keyjoy').checked) parts.push(tr('{0} で移動、{1} と {2} でボタン', k.slice(0, 4).join(' '), k[4], k[5]));
@@ -1160,8 +1186,8 @@ async function openLibrary() {
   $('library-note').textContent = config.bundled && canStart()
     ? tr('Rust と WebAssembly で作った、ブラウザで動く X68000 エミュレータです。選ぶとすぐに起動します。')
     : canStart()
-    ? tr('ゲームを選ぶと起動します。手元のディスクは、ここへドロップするかドライブのボタンから選べます。')
-    : tr('遊ぶには、先に上のボタンから IPL ROM と CGROM を選んでください。');
+      ? tr('ゲームを選ぶと起動します。手元のディスクは、ここへドロップするかドライブのボタンから選べます。')
+      : tr('遊ぶには、先に上のボタンから IPL ROM と CGROM を選んでください。');
   showLibrary(await store.keys('disks').catch(() => []), launch);
   if (config.bundled) {
     $('library-more').replaceChildren(...libraryFooter({
@@ -1211,7 +1237,7 @@ const about = () => openAbout({
   },
   forget: async () => {
     await flushDisks();
-    await Promise.all(Object.keys(sizes).map((k) => store.del('roms', k).catch(() => {})));
+    await Promise.all(Object.keys(sizes).map((k) => store.del('roms', k).catch(() => { })));
     location.reload();
   },
 });
@@ -1251,7 +1277,7 @@ $('aspect').onchange = () => { setPref('aspect', $('aspect').value); layout(); i
 layout();
 $('fullscreen').hidden = !document.fullscreenEnabled;
 $('fullscreen').onclick = () => {
-  (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+  (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => { });
   if (running) canvas.focus();
 };
 const showFullscreen = () => { $('fullscreen').textContent = document.fullscreenElement ? tr('全画面を終了') : tr('全画面'); };

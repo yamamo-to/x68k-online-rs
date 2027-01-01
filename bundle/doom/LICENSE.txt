@@ -1,0 +1,51 @@
+Bundled Freedoom + x68D00M Assets — Licenses and Notices
+========================================================
+
+1. doom.x — x68D00M v0.99 (68030 build)
+   Upstream: https://github.com/zz964/x68D00M (tag v0.99)
+   License: GNU General Public License, version 2 (GPL-2.0) — full text in
+   GPL-2.0.txt in this directory.
+   Based on the id Software DOOM source code release (1997/1999, GPL-2.0).
+   Complete corresponding source code (including the modification below) is
+   bundled in x68D00M-v0.99-src.tar.gz in this directory.
+   Modification note: Patched the SFX cache filename extension string from
+   ".cache" to ".cac" so stock Human68k 3.02 FAT16 (which rejects >3-char
+   extensions in DOS _CHMOD/_CREATE) can load and save the SFX cache.
+
+2. freedoom1.wad.gz — Freedoom: Phase 1 v0.13.0
+   Source: https://freedoom.github.io/ / https://github.com/freedoom/freedoom
+   License: Modified BSD License (3-clause BSD)
+   Modification note: The single 44.1 kHz SFX lump `DSBRSSIT` (110,480 samples)
+   was downsampled 2x to 22.05 kHz (55,240 samples) so x68D00M's 16.16
+   fixed-point ADPCM resampler does not overflow past 65,535 samples.
+
+   Copyright (c) 2001-2024 Contributors to the Freedoom project.
+   All rights reserved.
+
+   Redistribution and use in source and binary forms, with or without
+   modification, are permitted provided that the following conditions are met:
+
+   * Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above copyright notice,
+     this list of conditions and the following disclaimer in the documentation
+     and/or other materials provided with the distribution.
+   * Neither the name of the Freedoom project nor the names of its contributors
+     may be used to endorse or promote products derived from this software
+     without specific prior written permission.
+
+   THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+   AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+   IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+   ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+   LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+   CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+   SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+   INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+   CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+   ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+   POSSIBILITY OF SUCH DAMAGE.
+
+3. scsi_driver.bin
+   Minimal Human68k SCSI disk driver stub from this repository
+   (core/tests/scsi_driver.bin), licensed under the repository license.

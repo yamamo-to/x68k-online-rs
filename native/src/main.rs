@@ -64,6 +64,8 @@ fn run() -> Result<(), String> {
     let mut config_path = None;
     let mut cli_kernel = None;
     let mut cli_bootdev = None;
+    let mut cli_cpu = None;
+    let mut cli_ipl = None;
     let mut cli_clock = None;
     let mut cli_ram = None;
     let mut i = 0;
@@ -94,6 +96,18 @@ fn run() -> Result<(), String> {
                 }
                 .map_err(|e| format!("--bootdev: {e}"))?;
                 cli_bootdev = Some(v);
+                i += 2;
+            }
+            "--cpu" => {
+                let v = args.get(i + 1).ok_or("--cpu")?.parse::<u32>().map_err(|e| e.to_string())?;
+                if !matches!(v, 68000 | 68030 | 68040) {
+                    return Err("--cpu must be 68000, 68030, or 68040".into());
+                }
+                cli_cpu = Some(v);
+                i += 2;
+            }
+            "--ipl" => {
+                cli_ipl = Some(PathBuf::from(args.get(i + 1).ok_or("--ipl")?));
                 i += 2;
             }
             "--clock" => {
@@ -150,9 +164,17 @@ fn run() -> Result<(), String> {
     }
 
     let rom_dir = rom_dir(settings.media.as_deref())?;
-    let ipl = fs::read(rom_dir.join("iplrom.dat")).map_err(|e| format!("iplrom.dat: {e}"))?;
+    let ipl_path = cli_ipl
+        .or(settings.ipl)
+        .unwrap_or_else(|| rom_dir.join("iplrom.dat"));
+    let ipl = fs::read(&ipl_path).map_err(|e| format!("{}: {e}", ipl_path.display()))?;
     let cg = fs::read(rom_dir.join("cgrom.dat")).map_err(|e| format!("cgrom.dat: {e}"))?;
     let mut machine = Machine::new(&ipl, &cg).map_err(|e| e.to_string())?;
+    match cli_cpu.or(settings.cpu) {
+        Some(68030) => machine.set_cpu_68030(true),
+        Some(68040) => machine.set_cpu_68040(true),
+        _ => {}
+    }
     if let Some(mb) = cli_ram.or(settings.ram) {
         let size = mb << 20;
         machine.ram_size = size;

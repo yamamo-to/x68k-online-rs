@@ -18,6 +18,8 @@ struct File {
     scsi: Option<Vec<PathBuf>>,
     kernel: Option<PathBuf>,
     bootdev: Option<u32>,
+    cpu: Option<u32>,
+    ipl: Option<PathBuf>,
     clock: Option<u32>,
     ram: Option<u32>,
 }
@@ -41,6 +43,8 @@ pub struct Config {
     pub scsi: Vec<PathBuf>,
     pub kernel: Option<PathBuf>,
     pub bootdev: Option<u32>,
+    pub cpu: Option<u32>,
+    pub ipl: Option<PathBuf>,
     pub clock: Option<u32>,
     pub ram: Option<u32>,
 }
@@ -85,9 +89,16 @@ pub fn load(explicit: Option<&Path>) -> Result<Config, String> {
         scsi: resolve_all(base, file.scsi),
         kernel: file.kernel.map(|p| resolve(base, p)),
         bootdev: file.bootdev,
+        cpu: file.cpu,
+        ipl: file.ipl.map(|p| resolve(base, p)),
         clock: file.clock,
         ram: file.ram,
     };
+    if let Some(cpu) = config.cpu
+        && !matches!(cpu, 68000 | 68030 | 68040)
+    {
+        return Err(format!("{}: cpu must be 68000, 68030, or 68040", path.display()));
+    }
     if let Some(mhz) = config.clock
         && !(1..=50).contains(&mhz)
     {

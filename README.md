@@ -132,7 +132,7 @@ scsi = ["boot.hds"]
 
 `media/` に `iplrom.dat`、`cgrom.dat`、`disk.xdf` を置くと、`--serve` で開いたときに自動で読み込みます。`media/` は Git の管理対象外で、公開用のビルドにも含まれません。
 
-`media/games.json` があると、起動時にゲーム一覧を表示します。`?run=<id>`（旧 `?game=<id>` も可）を付けて開くと、そのソフトをすぐに起動します。パスは `media/` からの相対パスです。`"mouse": "on"` か `"mouse": "pad"` を書くと、そのゲームのマウスの初期設定になります。`disk` を配列にすると複数のファイルをまとめられ、`en` に英語の説明を書けます。書き方は `bundle/games.json` を参考にしてください。
+`media/catalog.json`（旧 `media/games.json` も可）があると、起動時にソフト一覧を表示します。`?run=<id>`（旧 `?game=<id>` も可）を付けて開くと、そのソフトをすぐに起動します。パスは `media/` からの相対パスです。`"mouse": "on"` か `"mouse": "pad"` を書くと、そのソフトのマウスの初期設定になります。`disk` を配列にすると複数のファイルをまとめられ、`en` に英語の説明を書けます。書き方は `bundle/catalog.json` を参考にしてください。
 
 ```json
 { "games": [ { "id": "sample", "title": "サンプル", "disk": "disks/sample/disk.zip",

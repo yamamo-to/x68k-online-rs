@@ -14,7 +14,7 @@ const MIN_CLICK = 6;
 export let speed = SPEEDS.includes(pref('mouse-speed', 1)) ? pref('mouse-speed', 1) : 1;
 export function setSpeed(v) { speed = v; setPref('mouse-speed', v); }
 
-/** The mode chosen for a game, or the default given in games.json. */
+/** The mode chosen for an entry, or the default given in catalog.json. */
 export function modeFor(game) {
   const saved = pref('mouse', {})[game ? `game:${game.id}` : 'local'];
   if (MODES.includes(saved)) return saved;

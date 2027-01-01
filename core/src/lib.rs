@@ -86,6 +86,35 @@ impl Machine {
     }
 
     /// Switches between standard X68000 (MC68000, 10 MHz, 4 MB) and
+    /// X68030 (MC68030, 25 MHz, 12 MB, 24-bit external bus).
+    pub fn set_cpu_68030(&mut self, on: bool) {
+        if on {
+            self.cpu.set_cpu_type(CpuType::M68030);
+            self.clock_mhz = 25;
+            self.ram_size = 12 << 20;
+            self.bus.addr_32bit = false;
+            self.bus.ext_ram.clear();
+        } else {
+            self.cpu.set_cpu_type(CpuType::M68000);
+            self.clock_mhz = 10;
+            self.ram_size = 4 << 20;
+            self.bus.addr_32bit = false;
+            self.bus.ext_ram.clear();
+        }
+        self.bus.set_ram_size(self.ram_size);
+        self.reset();
+    }
+
+    /// Returns the active Motorola 68k family number (68000, 68030, or 68040).
+    pub fn cpu_kind(&self) -> u32 {
+        match self.cpu.cpu_type {
+            CpuType::M68040 => 68040,
+            CpuType::M68030 => 68030,
+            _ => 68000,
+        }
+    }
+
+    /// Switches between standard X68000 (MC68000, 10 MHz, 4 MB) and
     /// MC68040 + MMU/FPU mode (25 MHz, 12 MB, 32-bit physical address space).
     pub fn set_cpu_68040(&mut self, on: bool) {
         if on {

@@ -132,6 +132,28 @@
       "en": {
         "note": "Sharp's C Compiler PRO-68K (XC) and X-BASIC on a pre-configured hard disk. Try cc hello.c then hello right after boot."
       }
+    },
+    {
+      "id": "freedoom",
+      "title": "Freedoom (x68D00M)",
+      "genre": "FPS",
+      "cover": "covers/doom.png",
+      "ipl": "sharp/X68BIOS3.LZH",
+      "cpu": 68030,
+      "clock": 50,
+      "disk": "sharp/HUMN302I.LZH",
+      "autoexec": "ECHO OFF\r\nC:\r\nDOOM.X -iwad DOOM.WAD\r\n",
+      "scsi": {
+        "builder": "doom",
+        "name": "doom030.hds",
+        "driver": "doom/scsi_driver.bin",
+        "exe": "doom/doom.x",
+        "wad": "doom/freedoom1.wad.gz"
+      },
+      "note": "X68030 モード（68030 50MHz・12MB RAM）で動く 3D FPS です。矢印キーで移動・Ctrl で射撃・Space でドア開閉・Enter でメニュー決定（F5 で軽量表示）。",
+      "en": {
+        "note": "A 3D FPS running in X68030 mode (68030 50 MHz, 12 MB RAM). Arrows to move, Ctrl to fire, Space to open doors, Enter for menu (F5 for low detail)."
+      }
     }
   ]
 }
