@@ -101,6 +101,9 @@ pub struct Bus {
     /// Optional TS-6BE16 / XM6i extended RAM mapped at 0x0100_0000 in 68040 mode.
     #[serde(skip)]
     pub ext_ram: Vec<u8>,
+    /// Neptune-X (NE2000 / DP8390) Ethernet adapter at `$ECE200..$ECE23F`.
+    #[serde(skip)]
+    pub neptune: crate::neptune::Neptune,
 }
 
 impl Bus {
@@ -148,6 +151,7 @@ impl Bus {
             reset_overlay: false,
             addr_32bit: false,
             ext_ram: Vec::new(),
+            neptune: crate::neptune::Neptune::new(),
         }
     }
 
@@ -177,6 +181,8 @@ impl Bus {
         new.scsi_rom = std::mem::take(&mut self.scsi_rom);
         new.scsi = std::mem::take(&mut self.scsi);
         new.scsi.reset();
+        new.neptune = std::mem::take(&mut self.neptune);
+        new.neptune.reset();
         new.joy = self.joy;
         new.sasi = std::mem::take(&mut self.sasi);
         new.sasi.reset();
@@ -201,12 +207,17 @@ impl Bus {
         self.joy_strobe = [0; 2];
         self.rtc.reset();
         self.midi = Midi::default();
+        self.neptune.reset();
         self.icount = 0;
         self.fault = 0;
     }
 
     fn scsi_irq(&mut self) {
-        if self.scsi.irq_pending() {
+        self.sync_irq2();
+    }
+
+    pub(crate) fn sync_irq2(&mut self) {
+        if self.scsi.irq_pending() || self.neptune.irq_pending() {
             self.irq.raise(2);
         } else {
             self.irq.clear(2);
@@ -553,6 +564,11 @@ impl Bus {
                 0xecc100.. => self.bus_err(1),
                 _ => 0,
             },
+            0x67 if self.neptune.enabled && (0xece200..0xece240).contains(&a) => {
+                let v = self.neptune.read(a);
+                self.sync_irq2();
+                v
+            }
             0x68..=0x6f => self
                 .sram
                 .get((a & 0xffff) as usize)
@@ -682,6 +698,10 @@ impl Bus {
                 0xecc0b1 => self.mercury.1 = v,
                 _ => {}
             },
+            0x67 if self.neptune.enabled && (0xece200..0xece240).contains(&a) => {
+                self.neptune.write(a, v);
+                self.sync_irq2();
+            }
             0x68..=0x6f => {
                 if self.sys.sram_writable && a < 0xed4000 {
                     self.sram[(a & 0xffff) as usize] = v;
@@ -819,7 +839,15 @@ impl AddressBus for Bus {
         self.irq.clear(level);
         match level {
             1 => self.irq.ioc_ack(),
-            2 if self.scsi.irq_pending() => 0xf6,
+            2 => {
+                if self.scsi.irq_pending() {
+                    0xf6
+                } else if self.neptune.irq_pending() {
+                    0xf9
+                } else {
+                    AUTOVECTOR
+                }
+            }
             3 => self.dma.ack(&mut self.irq),
             5 => self.scc.ack(),
             6 => self.mfp.ack(&mut self.irq),

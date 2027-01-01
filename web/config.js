@@ -10,4 +10,6 @@ export const config = {
   source: '',
   // Folder holding LICENSE.txt, NOTICE.txt and licenses/.
   docs: 'about/',
+  // Optional WebSocket endpoint for Neptune-X (ne0) Ethernet bridge.
+  netWs: '',
 };

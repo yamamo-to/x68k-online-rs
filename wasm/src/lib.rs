@@ -221,6 +221,33 @@ pub extern "C" fn x68k_disk_activity() -> u32 {
     machine(|m| m.take_disk_activity() as u32)
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_net_set_enabled(on: u32) {
+    machine(|m| m.net_set_enabled(on != 0))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_net_set_mac(b0: u32, b1: u32, b2: u32, b3: u32, b4: u32, b5: u32) {
+    machine(|m| m.net_set_mac([b0 as u8, b1 as u8, b2 as u8, b3 as u8, b4 as u8, b5 as u8]))
+}
+
+/// Copies the next outbound Ethernet frame into the output buffer and returns its length (0 if none).
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_net_pop_tx() -> usize {
+    output(|m| m.net_pop_tx().unwrap_or_default())
+}
+
+/// Delivers the staged inbound Ethernet frame to the Neptune-X NIC.
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_net_push_rx() {
+    with(|s| {
+        let data = std::mem::take(&mut s.staging);
+        if let Some(m) = s.machine.as_mut() {
+            m.net_push_rx(data);
+        }
+    })
+}
+
 /// Replaces the font ROM of the running machine with the staged bytes.
 #[unsafe(no_mangle)]
 pub extern "C" fn x68k_set_font() -> u32 {

@@ -14,6 +14,7 @@ import { openStates } from './states.js';
 import { listHdds, loadHdd, importHdd, createHdd, registerBuiltHdd, baseOf, changesOf, imageOf, saveHdd, revertHdd, deleteHdd } from './hdd.js';
 import { buildSxWindowHdd, buildLinuxHdd, buildXcHdd } from './sasi-build.js';
 import { buildDoomScsi, patchFloppyAutoexec } from './scsi-build.js';
+import { NetBridge, localMac } from './net.js';
 import { $, el, button, confirmButton, note, openPanel, closePanel, panelOpen, when } from './ui.js';
 
 const canvas = $('screen');
@@ -50,6 +51,7 @@ const ENTER = 0x1d;
 let x, running = false, fast = false, last = 0, acc = 0, frames = 0, fpsAt = 0, holdUntil = 0, loading = false, frameMs = 0;
 let hudOn = false, hudAt = 0, hudFrames = 0, hudFps = 0, hudLedMask = 0;
 const ledUntil = [0, 0, 0]; // [FDD, SASI, SCSI]
+const net = new NetBridge(config.netWs);
 
 function status(text, error = false, hold = error) {
   $('status').textContent = text;
@@ -969,6 +971,15 @@ function start(discard = false) {
       status(tr('カーネルを起動できませんでした'), true);
       return;
     }
+    if (net.configured && x.x68k_net_set_mac) {
+      const [b0, b1, b2, b3, b4, b5] = localMac();
+      x.x68k_net_set_mac(b0, b1, b2, b3, b4, b5);
+      net.start();
+    } else {
+      net.stop();
+    }
+  } else {
+    net.stop();
   }
   clearInput();
   setFast(false);
@@ -1018,7 +1029,8 @@ function updateHud(t = performance.now(), force = false) {
   if (!show) return;
   const act = x.x68k_disk_activity ? x.x68k_disk_activity() : 0;
   for (let i = 0; i < 3; i++) if (act & (1 << i)) ledUntil[i] = t + 180;
-  const mask = (ledUntil[0] > t ? 1 : 0) | (ledUntil[1] > t ? 2 : 0) | (ledUntil[2] > t ? 4 : 0) | (hurrying ? 8 : 0);
+  const netBit = net.active ? (net.activityAt > t ? 16 : net.connected ? 32 : 0) : 0;
+  const mask = (ledUntil[0] > t ? 1 : 0) | (ledUntil[1] > t ? 2 : 0) | (ledUntil[2] > t ? 4 : 0) | (hurrying ? 8 : 0) | netBit;
   const ledChanged = mask !== hudLedMask;
   const elapsed = t - hudAt;
   if (!force && !ledChanged && elapsed < 400) return;
@@ -1046,7 +1058,8 @@ function updateHud(t = performance.now(), force = false) {
       el('span', { className: `led fdd${mask & 1 ? ' on' : ''}` }, 'FDD'),
       el('span', { className: `led hdd${mask & 2 ? ' on' : ''}` }, 'SASI'),
       el('span', { className: `led hdd${mask & 4 ? ' on' : ''}` }, 'SCSI'),
-      el('span', { className: `led fast${mask & 8 ? ' on' : ''}` }, 'FAST')),
+      el('span', { className: `led fast${mask & 8 ? ' on' : ''}` }, 'FAST'),
+      net.active && el('span', { className: `led net${mask & 16 ? ' on' : mask & 32 ? ' link' : ''}` }, 'NET')),
   );
 }
 
@@ -1094,7 +1107,7 @@ function tick(t) {
       }
     }
   }
-  if (ran) { tapped = 0; pumpAudio(); draw(); }
+  if (ran) { tapped = 0; pumpAudio(); net.pump(x, stage, output); draw(); }
   updateHud(t);
   const now = !fast && hurry();
   if (now !== hurrying) {

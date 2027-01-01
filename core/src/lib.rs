@@ -9,6 +9,7 @@ mod fm;
 pub mod irq;
 mod loader;
 pub mod mfp;
+pub mod neptune;
 pub mod rtc;
 pub mod sasi;
 pub mod scsi;
@@ -126,15 +127,35 @@ impl Machine {
             self.ram_size = 12 << 20;
             self.bus.addr_32bit = true;
             self.bus.ext_ram = vec![0; 16 << 20];
+            self.bus.neptune.enabled = true;
         } else {
             self.cpu.set_cpu_type(CpuType::M68000);
             self.clock_mhz = 10;
             self.ram_size = 4 << 20;
             self.bus.addr_32bit = false;
             self.bus.ext_ram.clear();
+            self.bus.neptune.enabled = false;
         }
         self.bus.set_ram_size(self.ram_size);
         self.reset();
+    }
+
+    pub fn net_set_enabled(&mut self, on: bool) {
+        self.bus.neptune.enabled = on;
+        self.bus.sync_irq2();
+    }
+
+    pub fn net_set_mac(&mut self, mac: [u8; 6]) {
+        self.bus.neptune.set_mac(mac);
+    }
+
+    pub fn net_pop_tx(&mut self) -> Option<Vec<u8>> {
+        self.bus.neptune.pop_tx()
+    }
+
+    pub fn net_push_rx(&mut self, frame: Vec<u8>) {
+        self.bus.neptune.push_rx(frame);
+        self.bus.sync_irq2();
     }
 
     /// Loads a NetBSD/x68k m68k ELF kernel directly into RAM at 0x0 and starts it

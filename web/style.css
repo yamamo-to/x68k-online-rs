@@ -39,6 +39,8 @@ body.dragging main { outline: 2px dashed var(--accent); outline-offset: -6px; }
 #hud .led.fdd.on::before { background: #3ee07a; box-shadow: 0 0 6px #3ee07a; }
 #hud .led.hdd.on::before { background: #ff6b4a; box-shadow: 0 0 6px #ff6b4a; }
 #hud .led.fast.on::before { background: #5cc8ff; box-shadow: 0 0 6px #5cc8ff; }
+#hud .led.net.link::before { background: #3b7d54; }
+#hud .led.net.on::before { background: #ffd15c; box-shadow: 0 0 6px #ffd15c; }
 :fullscreen #hud, :-webkit-full-screen #hud { top: 10px; right: 10px; }
 footer { padding: 6px 14px; font-size: 12px; color: #999; text-align: center; min-height: 16px; }
 :fullscreen header, :fullscreen footer,
