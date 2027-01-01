@@ -56,6 +56,8 @@ pub struct Machine {
     /// Total elapsed time in 10 MHz clocks.
     pub elapsed: u64,
     pub frames: u64,
+    /// Bitmask of disk activity since the host last polled: bit 0 FDD, 1 SASI, 2 SCSI.
+    disk_activity: u8,
 }
 
 impl Machine {
@@ -80,6 +82,7 @@ impl Machine {
             clk_used: 0,
             elapsed: 0,
             frames: 0,
+            disk_activity: 0,
         };
         m.reset();
         Ok(m)
@@ -220,7 +223,13 @@ impl Machine {
         self.cpu.set_irq(0);
         self.clk_used = 0;
         self.since_reset = 0;
+        self.disk_activity = 0;
         self.loader.boot(self.has_disk());
+    }
+
+    /// Returns and clears the disk activity bitmask (bit 0: FDD, 1: SASI, 2: SCSI).
+    pub fn take_disk_activity(&mut self) -> u8 {
+        std::mem::take(&mut self.disk_activity)
     }
 
     fn has_disk(&self) -> bool {
@@ -551,10 +560,19 @@ impl Machine {
         self.frames += 1;
         self.since_reset = self.since_reset.saturating_add(1);
         let b = &mut self.bus;
-        let bytes =
-            std::mem::take(&mut b.dma.moved)
-                .saturating_add(std::mem::take(&mut b.sasi.moved))
-                .saturating_add(std::mem::take(&mut b.scsi.moved));
+        let fdd = std::mem::take(&mut b.dma.moved);
+        let sasi = std::mem::take(&mut b.sasi.moved);
+        let scsi = std::mem::take(&mut b.scsi.moved);
+        if fdd > 0 {
+            self.disk_activity |= 1;
+        }
+        if sasi > 0 {
+            self.disk_activity |= 2;
+        }
+        if scsi > 0 {
+            self.disk_activity |= 4;
+        }
+        let bytes = fdd.saturating_add(sasi).saturating_add(scsi);
         if self.loader.on {
             let audible = b.opm.audible() || (b.adpcm.playing() && b.dma.ch[3].csr & 8 != 0);
             let console = b.video.width == 768 && b.video.vc[2][1] & 0x5f == 0;

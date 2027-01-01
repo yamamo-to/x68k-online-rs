@@ -215,6 +215,12 @@ pub extern "C" fn x68k_set_ram_mb(mb: u32) {
     })
 }
 
+/// Bitmask of disk activity since the last poll: bit 0 FDD, 1 SASI, 2 SCSI.
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_disk_activity() -> u32 {
+    machine(|m| m.take_disk_activity() as u32)
+}
+
 /// Replaces the font ROM of the running machine with the staged bytes.
 #[unsafe(no_mangle)]
 pub extern "C" fn x68k_set_font() -> u32 {

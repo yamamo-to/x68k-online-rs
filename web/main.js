@@ -48,6 +48,8 @@ let fastLoad = pref('fast-load', true) !== false;
 let hurrying = false, inputHeld = false;
 const ENTER = 0x1d;
 let x, running = false, fast = false, last = 0, acc = 0, frames = 0, fpsAt = 0, holdUntil = 0, loading = false, frameMs = 0;
+let hudOn = false, hudAt = 0, hudFrames = 0, hudFps = 0, hudLedMask = 0;
+const ledUntil = [0, 0, 0]; // [FDD, SASI, SCSI]
 
 function status(text, error = false, hold = error) {
   $('status').textContent = text;
@@ -975,7 +977,7 @@ function start(discard = false) {
   openAudio();
   $('reset').disabled = $('fast').disabled = $('open-states').disabled = false;
   $('start').textContent = tr('再起動');
-  status(tr('実行中'));
+  status('');
   hideLibrary();
   canvas.focus();
   if (!running) {
@@ -1006,15 +1008,47 @@ function runFrame(render) {
   x.x68k_run_frame();
   mouse.frame();
   frames++;
+  hudFrames++;
 }
 
-const machineSpec = () => (running && x?.x68k_cpu_kind
-  ? `${x.x68k_cpu_kind()} ${x.x68k_clock_mhz()}MHz · ${x.x68k_ram_mb()}MB`
-  : '');
-const withSpec = (text) => {
-  const s = machineSpec();
-  return s ? `${s} · ${text}` : text;
-};
+function updateHud(t = performance.now(), force = false) {
+  const hud = $('hud');
+  const show = hudOn && running && !paused();
+  hud.hidden = !show;
+  if (!show) return;
+  const act = x.x68k_disk_activity ? x.x68k_disk_activity() : 0;
+  for (let i = 0; i < 3; i++) if (act & (1 << i)) ledUntil[i] = t + 180;
+  const mask = (ledUntil[0] > t ? 1 : 0) | (ledUntil[1] > t ? 2 : 0) | (ledUntil[2] > t ? 4 : 0) | (hurrying ? 8 : 0);
+  const ledChanged = mask !== hudLedMask;
+  const elapsed = t - hudAt;
+  if (!force && !ledChanged && elapsed < 400) return;
+  hudLedMask = mask;
+  if (elapsed >= 200) {
+    hudFps = (hudFrames * 1000) / elapsed;
+    hudFrames = 0;
+    hudAt = t;
+  }
+  const budgetMs = (x.x68k_frame_seconds() || (1 / 60)) * 1000;
+  const pct = `${Math.min(999, Math.round((frameMs / budgetMs) * 100))}%`;
+  const cpu = `${x.x68k_cpu_kind()} ${x.x68k_clock_mhz()}MHz${fast ? ' · FF' : ''}`;
+  const wasmMb = (x.memory.buffer.byteLength / (1 << 20)).toFixed(0);
+  const jsHeap = performance.memory?.usedJSHeapSize
+    ? ` · JS ${(performance.memory.usedJSHeapSize / (1 << 20)).toFixed(0)}MB`
+    : '';
+  const text =
+    `FPS  ${hudFps.toFixed(1)} (${frameMs.toFixed(1)} ms/f)\n` +
+    `CPU  ${pct} · ${cpu}\n` +
+    `MEM  X68k ${x.x68k_ram_mb()}MB · WASM ${wasmMb}MB${jsHeap}\n` +
+    `RES  ${canvas.width}×${canvas.height}`;
+  hud.replaceChildren(
+    text,
+    el('div', { className: 'io' },
+      el('span', { className: `led fdd${mask & 1 ? ' on' : ''}` }, 'FDD'),
+      el('span', { className: `led hdd${mask & 2 ? ' on' : ''}` }, 'SASI'),
+      el('span', { className: `led hdd${mask & 4 ? ' on' : ''}` }, 'SCSI'),
+      el('span', { className: `led fast${mask & 8 ? ' on' : ''}` }, 'FAST')),
+  );
+}
 
 // Held input keeps the normal pace, so that key repeat is not sped up.
 const hurry = () => !!x.x68k_hurrying() && !inputHeld && !held.size && !mouse.sent;
@@ -1022,7 +1056,7 @@ const hurry = () => !!x.x68k_hurrying() && !inputHeld && !held.size && !mouse.se
 function tick(t) {
   requestAnimationFrame(tick);
   syncAudio();
-  if (paused()) { last = fpsAt = t; frames = 0; acc = 0; return; }
+  if (paused()) { last = fpsAt = hudAt = t; frames = hudFrames = 0; acc = 0; $('hud').hidden = true; return; }
   const dt = Math.min(Math.max((t - last) / 1000, 0), 0.1);
   acc = Math.min(acc + dt, 0.1);
   last = t;
@@ -1061,15 +1095,16 @@ function tick(t) {
     }
   }
   if (ran) { tapped = 0; pumpAudio(); draw(); }
+  updateHud(t);
   const now = !fast && hurry();
   if (now !== hurrying) {
     hurrying = now;
     frames = 0;
     fpsAt = t;
-    if (t >= holdUntil) status(withSpec(now ? tr('高速読み込み中') : tr('実行中')));
+    updateHud(t, true);
   }
   if (t - fpsAt >= 1000) {
-    if (t >= holdUntil) status(withSpec(hurrying ? tr('高速読み込み中') : `${Math.round((frames * 1000) / (t - fpsAt))} fps`));
+    if (t >= holdUntil) status('');
     frames = 0;
     fpsAt = t;
     flushDisks();
@@ -1271,6 +1306,17 @@ $('keyjoy').onchange = () => {
   if (running) canvas.focus();
 };
 
+hudOn = localStorage.getItem('x68k-rs-hud') === '1';
+$('hud-toggle').checked = hudOn;
+$('hud-toggle').onchange = () => {
+  hudOn = $('hud-toggle').checked;
+  localStorage.setItem('x68k-rs-hud', hudOn ? '1' : '0');
+  hudFrames = 0;
+  hudAt = performance.now();
+  updateHud(hudAt, true);
+  if (running) canvas.focus();
+};
+
 $('aspect').value = pref('aspect', '4:3');
 if (!$('aspect').value) $('aspect').value = '4:3';
 $('aspect').onchange = () => { setPref('aspect', $('aspect').value); layout(); if (running) canvas.focus(); };
@@ -1323,7 +1369,7 @@ function relabel() {
   hint();
   if (x) ready();
   if (running) holdUntil = 0;
-  if (running && hurrying) status(tr('高速読み込み中'));
+  if (running) status('');
   if (!$('library').hidden) openLibrary();
 }
 $('lang').onclick = () => {
