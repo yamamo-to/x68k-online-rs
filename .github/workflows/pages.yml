@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Check that no ROMs or disk images are committed outside bundle/
         run: |
-          if git ls-files | grep -iE '\.(dat|rom|xdf|hdm|2hd|dim|d88|d68|88d|hdf|hds|lzh|lha|zip|x68state)$|^media/' | grep -v '^bundle/sharp/'; then
+          if git ls-files | grep -iE '\.(dat|rom|xdf|hdm|2hd|dim|d88|d68|88d|hdf|hds|lzh|lha|zip|x68state)$|^media/' | grep -vE '^bundle/(sharp|linux)/'; then
             echo "Remove the files above before publishing." >&2
             exit 1
           fi

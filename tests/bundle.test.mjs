@@ -69,3 +69,11 @@ test('bundled NetBSD kernel and X11 root disk are licensed', () => {
   assert.ok(sums.has('netbsd/netbsd-GENERIC.gz'));
   assert.ok(sums.has('netbsd/netbsd-x11.hds.gz'));
 });
+
+test('bundled uClinux archive is licensed', () => {
+  const license = read('linux/LICENSE.txt').toString();
+  assert.match(license, /yunkya2\/linux-x68k/);
+  assert.match(license, /GPL-2\.0/);
+  assert.ok(sums.has('linux/LICENSE.txt'));
+  assert.ok(sums.has('linux/linux-x68k-20260906.zip'));
+});

@@ -16,3 +16,4 @@
 *.x68state
 *.[tT][mM][pP]
 !/bundle/sharp/*.LZH
+!/bundle/linux/*.zip

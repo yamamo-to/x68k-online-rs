@@ -195,6 +195,21 @@ pub extern "C" fn x68k_ram_mb() -> u32 {
     machine(|m| ((m.ram_size as usize + m.bus.ext_ram.len()) >> 20) as u32)
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_set_clock_mhz(mhz: u32) {
+    machine(|m| m.clock_mhz = (mhz as i32).clamp(1, 50))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_set_ram_mb(mb: u32) {
+    machine(|m| {
+        let size = mb.clamp(1, 12) << 20;
+        m.ram_size = size;
+        m.bus.set_ram_size(size);
+        m.reset();
+    })
+}
+
 /// Replaces the font ROM of the running machine with the staged bytes.
 #[unsafe(no_mangle)]
 pub extern "C" fn x68k_set_font() -> u32 {

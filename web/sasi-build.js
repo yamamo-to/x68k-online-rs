@@ -427,3 +427,33 @@ export function buildSxWindowHdd(floppies, size = SASI_20MB) {
     t.replace(/path=[^\r\n]*/i, 'path=A:\\;A:\\SHELL;A:\\SYS;A:\\\xbc\xac\xb0\xcd\xdf\xdd;A:\\\xbc\xac\xb0\xcd\xdf\xdd\\EXCOM;B:\\;B:\\SHELL'));
   return buildSasiImage(tree, size);
 }
+
+function makeFatEntry(filename, data) {
+  const raw = new Uint8Array(32);
+  raw.fill(0x20, 0, 11);
+  const dot = filename.lastIndexOf('.');
+  const stem = (dot >= 0 ? filename.slice(0, dot) : filename).toUpperCase();
+  const ext = (dot >= 0 ? filename.slice(dot + 1) : '').toUpperCase();
+  for (let i = 0; i < Math.min(8, stem.length); i++) raw[i] = stem.charCodeAt(i);
+  for (let i = 8; i < Math.min(18, stem.length); i++) raw[12 + (i - 8)] = stem.charCodeAt(i);
+  for (let i = 0; i < Math.min(3, ext.length); i++) raw[8 + i] = ext.charCodeAt(i);
+  raw[11] = 0x20;
+  raw[24] = 0x21;
+  new DataView(raw.buffer).setUint32(28, data.length, true);
+  return { dir: false, raw, key: filename.toUpperCase(), name: filename.toUpperCase(), data };
+}
+
+/** Builds a bootable 20 MB SASI HDF combining Human68k 3.02 and linux-x68k files. */
+export function buildLinuxHdd(humanFloppy, linuxFiles, size = SASI_20MB) {
+  const tree = readFat12(humanFloppy);
+  const put = (name, data) => {
+    const entry = makeFatEntry(name, data);
+    const idx = tree.findIndex((e) => e.name.toUpperCase() === entry.name);
+    if (idx >= 0) tree[idx] = entry;
+    else tree.push(entry);
+  };
+  for (const f of linuxFiles) put(f.name, f.bytes);
+  put('CONFIG.SYS', new TextEncoder().encode('FILES=20\r\nBUFFERS=20\r\nLASTDRIVE=Z:\r\n'));
+  put('AUTOEXEC.BAT', new TextEncoder().encode('LINUX.X\r\n'));
+  return buildSasiImage(tree, size);
+}

@@ -12,7 +12,7 @@ import { CGROM_SIZE, initFonts, openFonts, currentFont, hasFonts, forgetFont } f
 import { games, ipl as listedIpl, loadGames, showLibrary } from './library.js';
 import { openStates } from './states.js';
 import { listHdds, loadHdd, importHdd, createHdd, registerBuiltHdd, baseOf, changesOf, imageOf, saveHdd, revertHdd, deleteHdd } from './hdd.js';
-import { buildSxWindowHdd } from './sasi-build.js';
+import { buildSxWindowHdd, buildLinuxHdd } from './sasi-build.js';
 import { $, el, button, confirmButton, note, openPanel, closePanel, panelOpen, when } from './ui.js';
 
 const canvas = $('screen');
@@ -709,7 +709,18 @@ async function launch(g) {
         name: g.hdd.name || `${g.id}.hdf`,
         bytes: buildSxWindowHdd(files.map((f) => f.bytes)),
       })
-      : null;
+      : g.hdd?.fromZip
+        ? await (async () => {
+          const [baseRaw, zipRaw] = await Promise.all([fetchBytes(g.hdd.baseDisk), fetchBytes(g.hdd.fromZip)]);
+          const [base] = await unpack(baseRaw, DISK_EXT);
+          const linuxFiles = (await unpack(zipRaw, /\.(x|sys|img)$/i, 16 << 20)).filter((f) => f.bytes);
+          return registerBuiltHdd(hdds, {
+            key: `hdd:game:${g.id}`,
+            name: g.hdd.name || `${g.id}.hdf`,
+            bytes: buildLinuxHdd(base.bytes, linuxFiles),
+          });
+        })()
+        : null;
     const builtScsi = nextScsiBytes
       ? await registerBuiltHdd(scsis, {
         key: `scsi:game:${g.id}`,
@@ -728,7 +739,7 @@ async function launch(g) {
     mountedScsi.fill(null);
     attachedScsi.forEach((h, i) => { if (h && i < mountedScsi.length) mountedScsi[i] = h; });
     showHdd();
-    const bootHdd = !!(g.hdd?.fromDisks && attached);
+    const bootHdd = !!((g.hdd?.fromDisks || g.hdd?.fromZip) && attached);
     for (const d of [0, 1]) { disks[d] = bootHdd ? null : (set[d] ?? null); showDrive(d); }
     await loadBlanks();
     hideLibrary();
@@ -918,6 +929,8 @@ function start(discard = false) {
     status(tr('ROM を読み込めませんでした'), true);
     return;
   }
+  if (game?.ram) x.x68k_set_ram_mb(game.ram);
+  if (game?.clock) x.x68k_set_clock_mhz(game.clock);
   x.x68k_set_fast_load(fastLoad ? 1 : 0);
   disks.forEach((disk, d) => { swapWait[d] = 0; if (disk) mount(d); });
   mountHdd();

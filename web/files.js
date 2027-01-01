@@ -47,8 +47,8 @@ function decodeName(b, utf8) {
 export const isArchive = (b) => isZip(b) || isLzh(b);
 
 /** Extracts the entries of a ZIP or LZH archive whose names match `want`. */
-export async function unpack(bytes, want) {
-  if (isZip(bytes)) return unzip(bytes, want);
+export async function unpack(bytes, want, limit) {
+  if (isZip(bytes)) return unzip(bytes, want, limit);
   const broken = () => new Error(tr('LZH ファイルが壊れています'));
   let entries;
   try { entries = lzhEntries(bytes); } catch { throw broken(); }
@@ -65,7 +65,7 @@ export async function unpack(bytes, want) {
 }
 
 /** Extracts the entries of a ZIP archive whose names match `want`. */
-export async function unzip(bytes, want) {
+export async function unzip(bytes, want, limit) {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let end = bytes.length - 22;
   while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
@@ -83,13 +83,14 @@ export async function unzip(bytes, want) {
     at += 46 + nameLen + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
     const name = path.split('/').pop();
     if (!want.test(name) || name.startsWith('._') || path.startsWith('__MACOSX')) continue;
-    if (size > maxEntry(name) || (method !== 0 && method !== 8) || flags & 1) {
+    const cap = limit ?? maxEntry(name);
+    if (size > cap || (method !== 0 && method !== 8) || flags & 1) {
       files.push({ name, path, bytes: null });
       continue;
     }
     const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
     const data = bytes.subarray(start, start + packed);
-    const out = method === 0 ? data.slice() : await pipe(data, new DecompressionStream('deflate-raw'), maxEntry(name));
+    const out = method === 0 ? data.slice() : await pipe(data, new DecompressionStream('deflate-raw'), cap);
     files.push({ name, path, bytes: out });
   }
   return files;

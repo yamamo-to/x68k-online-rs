@@ -61,6 +61,9 @@ IPL ROM 1.0, Human68k 3.02 and SX-WINDOW ver3.1 in `bundle/sharp/` were released
 `bundle/netbsd/` は [NetBSD/x68k 10.2](https://www.netbsd.org/ports/x68k/) の公式 GENERIC カーネル（`netbsd-GENERIC.gz`）と、公式配布セットから構築した最小 X11 ルートディスク（`netbsd-x11.hds.gz`）です。BSD ライセンスで配布されています。詳細は [bundle/netbsd/LICENSE.txt](bundle/netbsd/LICENSE.txt) にあります。
 `bundle/netbsd/` holds the official NetBSD/x68k 10.2 GENERIC kernel (`netbsd-GENERIC.gz`) and a minimal X11 root disk image (`netbsd-x11.hds.gz`) assembled from the official binary sets, distributed under the BSD license. See bundle/netbsd/LICENSE.txt.
 
+`bundle/linux/` は [yunkya2/linux-x68k](https://github.com/yunkya2/linux-x68k) のリリースアーカイブ（`linux-x68k-20260906.zip`、Linux カーネル・BusyBox は GPL-2.0、uClibc は LGPL-2.1）を無改変で収録しています。詳細は [bundle/linux/LICENSE.txt](bundle/linux/LICENSE.txt) にあります。
+`bundle/linux/` holds the unmodified release archive (`linux-x68k-20260906.zip`) from [yunkya2/linux-x68k](https://github.com/yunkya2/linux-x68k) (Linux kernel and BusyBox under GPL-2.0, uClibc under LGPL-2.1). See bundle/linux/LICENSE.txt.
+
 実機の CGROM と市販ゲームのディスクは含まれていません。利用者が正当に入手したものを使ってください。
 No real CGROM and no commercial game disks are included. Please use copies you obtained legitimately.
 

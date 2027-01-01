@@ -26,6 +26,11 @@ Replacement fonts made from freely redistributable fonts. No real CGROM is inclu
 [NetBSD/x68k 10.2](https://cdn.netbsd.org/pub/NetBSD/NetBSD-10.2/x68k/binary/) の公式 GENERIC カーネル（`netbsd-GENERIC.gz`）と、公式配布セットから構築した最小 X11 ルートディスク（`netbsd-x11.hds.gz`）です。BSD ライセンスで配布されています。詳細は [netbsd/LICENSE.txt](netbsd/LICENSE.txt) にあります。
 Official NetBSD/x68k 10.2 GENERIC kernel (`netbsd-GENERIC.gz`) and a minimal X11 root disk image (`netbsd-x11.hds.gz`) built from the official binary sets, distributed under the BSD license. See [netbsd/LICENSE.txt](netbsd/LICENSE.txt).
 
+## linux/
+
+[yunkya2/linux-x68k](https://github.com/yunkya2/linux-x68k) で配布されている MC68000 向け uClinux リリースアーカイブ（`linux-x68k-20260906.zip`）を無改変で収録しています。詳細は [linux/LICENSE.txt](linux/LICENSE.txt) にあります。
+Unmodified uClinux release archive (`linux-x68k-20260906.zip`) from [yunkya2/linux-x68k](https://github.com/yunkya2/linux-x68k). See [linux/LICENSE.txt](linux/LICENSE.txt).
+
 ## covers/
 
 一覧に表示する画面写真です。

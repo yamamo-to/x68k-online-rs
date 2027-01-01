@@ -1,0 +1,17 @@
+uClinux (Linux for SHARP X68000)
+
+Source repository:
+  https://github.com/yunkya2/linux-x68k (release tag 20260906)
+
+Included archive (unmodified):
+  linux-x68k-20260906.zip
+    - linux.x       (Human68k Linux loader)
+    - linux.sys     (Linux/m68k NOMMU kernel with initramfs)
+    - linuxroot.img (ext2 root filesystem with BusyBox, e2fsprogs, uemacs, Rogue)
+
+Licenses of bundled components:
+  - Linux kernel: GNU General Public License version 2 (GPL-2.0)
+  - BusyBox / e2fsprogs: GPL-2.0
+  - uClibc: GNU Lesser General Public License (LGPL-2.1)
+  - Rogue: adapted from https://github.com/leopard-gecko/homebrew-game
+  - Corresponding source code is available at https://github.com/yunkya2/linux-x68k

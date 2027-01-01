@@ -77,6 +77,23 @@
       "en": {
         "note": "A Unix-like OS running in 68040 mode (28 MB RAM). Starts X11 (twm, xterm and xeyes) automatically (use Fast forward during boot; offline)."
       }
+    },
+    {
+      "id": "uclinux",
+      "title": "uClinux (Linux/x68k)",
+      "genre": "OS",
+      "cover": "covers/uclinux.png",
+      "clock": 16,
+      "ram": 12,
+      "hdd": {
+        "fromZip": "linux/linux-x68k-20260906.zip",
+        "baseDisk": "sharp/HUMN302I.LZH",
+        "name": "linux-x68k.hdf"
+      },
+      "note": "68000（16MHz・12MB RAM）で動く MMU なし Linux です。BusyBox・uemacs・rogue が入っており、exit で Human68k に戻れます（ネットワークなし）。",
+      "en": {
+        "note": "NOMMU Linux running on 68000 (16 MHz, 12 MB RAM). Includes BusyBox, uemacs and rogue; type exit to return to Human68k (offline)."
+      }
     }
   ]
 }
