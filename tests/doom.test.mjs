@@ -8,7 +8,7 @@ import { buildDoomScsi, patchFloppyAutoexec } from '../web/scsi-build.js';
 const root = new URL('..', import.meta.url);
 const read = (p) => new Uint8Array(fs.readFileSync(new URL(p, root)));
 
-test('bundled Freedoom (x68D00M) builds SCSI HDD with ADPCM cache and boots on X68030 WASM', async () => {
+test('bundled Freedoom (x68D00M) builds SCSI HDD with ADPCM cache and boots on X68030 WASM', async (t) => {
   const [ipl] = await unpack(read('bundle/sharp/X68BIOS3.LZH'), ROM_EXT);
   const [human] = await unpack(read('bundle/sharp/HUMN302I.LZH'), DISK_EXT);
   const cgrom = new Uint8Array(zlib.gunzipSync(read('bundle/fonts/shinonome.gz')));
@@ -23,7 +23,12 @@ test('bundled Freedoom (x68D00M) builds SCSI HDD with ADPCM cache and boots on X
 
   const floppy = patchFloppyAutoexec(human.bytes, 'ECHO OFF\r\nC:\r\nDOOM.X -iwad DOOM.WAD\r\n');
 
-  const { instance } = await WebAssembly.instantiate(read('web/x68k.wasm'), {});
+  const wasmPath = new URL('../web/x68k.wasm', import.meta.url);
+  if (!fs.existsSync(wasmPath)) {
+    t.skip('web/x68k.wasm not built');
+    return;
+  }
+  const { instance } = await WebAssembly.instantiate(new Uint8Array(fs.readFileSync(wasmPath)), {});
   const x = instance.exports;
   const stage = (bytes) => {
     const ptr = x.x68k_alloc(bytes.length);
