@@ -539,7 +539,7 @@ impl Default for Fdc {
             rdnum: 0,
             wrnum: 0,
             bufnum: 0,
-            st: [0; 3],
+            st: [0x80, 0, 0],
             rsp: [0; 10],
             prm: [0; 10],
             data: vec![0; 0x8000],
@@ -600,6 +600,7 @@ impl Fdc {
     fn set_rsp(&mut self, id: Id) {
         self.rsp[..7]
             .copy_from_slice(&[self.st[0], self.st[1], self.st[2], id.c, id.h, id.r, id.n]);
+        self.st[0] = 0x80;
     }
 
     fn end_phase(&mut self, irq: &mut Irq) {
@@ -701,7 +702,6 @@ impl Fdc {
                 }
             }
             4 => {
-                self.st[0] = us;
                 self.rsp[0] = us;
                 if self.cyl == 0 {
                     self.rsp[0] |= 0x10;
@@ -728,7 +728,11 @@ impl Fdc {
             8 => {
                 self.rsp[0] = self.st[0];
                 self.rsp[1] = self.cyl;
+                if self.st[0] == 0x80 {
+                    self.rdnum = 1;
+                }
                 self.st[0] = 0x80;
+                irq.ioc_status &= !0x80;
             }
             10 => {
                 self.st[0] = us;
@@ -838,9 +842,6 @@ impl Fdc {
                 if self.wrnum != 0 || self.rdnum != 0 {
                     r |= 0x10;
                 }
-                if self.rdnum == 1 && self.cmd == 8 {
-                    r &= 0xaf;
-                }
                 r
             }
             0xe94003 if self.bufnum != 0 => {
@@ -856,6 +857,9 @@ impl Fdc {
                 let r = self.rsp[self.rdptr];
                 self.rdptr += 1;
                 self.rdnum -= 1;
+                if self.rdnum == 0 {
+                    irq.ioc_status &= !0x80;
+                }
                 r
             }
             0xe94005 => {

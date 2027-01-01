@@ -239,6 +239,7 @@ export function buildTransferFloppy(files) {
   put16le(img, 22, SPF_2HD);
   put16le(img, 24, 8); // sectors/track
   put16le(img, 26, 2); // heads
+  img[510] = 0x55; img[511] = 0xaa;
 
   const fat1Off = SECTOR;
   const fat2Off = fat1Off + SPF_2HD * SECTOR;

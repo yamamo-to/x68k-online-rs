@@ -47,7 +47,9 @@ test('bundled NetBSD/x68k 10.2 GENERIC kernel mounts its X11 SCSI root on the WA
   }
   assert.ok(lit > 5000, `expected NetBSD console text, got ${lit} lit pixels`);
 
-  // Confirm root on sd0c (ffs) appeared in kernel dmesg.
+  // Confirm root on sd0c (ffs) and both floppy drives appeared in kernel dmesg.
   const mem = Buffer.from(x.memory.buffer);
   assert.ok(mem.includes('root on sd0c'), 'expected root on sd0c in dmesg');
+  assert.ok(mem.includes('fd0 at fdc0 drive 0'), 'expected fd0 at fdc0 drive 0 in dmesg');
+  assert.ok(mem.includes('fd1 at fdc0 drive 1'), 'expected fd1 at fdc0 drive 1 in dmesg');
 });
