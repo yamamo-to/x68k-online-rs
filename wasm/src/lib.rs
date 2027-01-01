@@ -81,6 +81,17 @@ pub extern "C" fn x68k_reset() {
     machine(Machine::reset)
 }
 
+/// Boots a staged NetBSD/x68k ELF kernel directly in MC68040 mode.
+#[unsafe(no_mangle)]
+pub extern "C" fn x68k_boot_kernel() -> u32 {
+    with(|s| {
+        let data = std::mem::take(&mut s.staging);
+        s.machine
+            .as_mut()
+            .is_some_and(|m| m.boot_netbsd_elf(&data)) as u32
+    })
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn x68k_run_frame() {
     machine(Machine::run_frame)

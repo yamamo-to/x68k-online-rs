@@ -85,6 +85,100 @@ impl Machine {
         Ok(m)
     }
 
+    /// Switches between standard X68000 (MC68000, 10 MHz, 4 MB) and
+    /// MC68040 + MMU/FPU mode (25 MHz, 12 MB, 32-bit physical address space).
+    pub fn set_cpu_68040(&mut self, on: bool) {
+        if on {
+            self.cpu.set_cpu_type(CpuType::M68040);
+            self.clock_mhz = 25;
+            self.ram_size = 12 << 20;
+            self.bus.addr_32bit = true;
+        } else {
+            self.cpu.set_cpu_type(CpuType::M68000);
+            self.clock_mhz = 10;
+            self.ram_size = 4 << 20;
+            self.bus.addr_32bit = false;
+        }
+        self.bus.set_ram_size(self.ram_size);
+        self.reset();
+    }
+
+    /// Loads a NetBSD/x68k m68k ELF kernel directly into RAM at 0x0 and starts it
+    /// in MC68040 + MMU/FPU mode (12 MB RAM) using NetBSD's `exec_image.S` ABI.
+    pub fn boot_netbsd_elf(&mut self, elf: &[u8]) -> bool {
+        if elf.len() < 52 || &elf[0..4] != b"\x7fELF" || elf[4] != 1 || elf[5] != 2 {
+            return false;
+        }
+        let u16be = |o: usize| u16::from_be_bytes([elf[o], elf[o + 1]]);
+        let u32be = |o: usize| u32::from_be_bytes([elf[o], elf[o + 1], elf[o + 2], elf[o + 3]]);
+        let entry = u32be(24);
+        let phoff = u32be(28) as usize;
+        let phentsize = u16be(42) as usize;
+        let phnum = u16be(44) as usize;
+        if phoff + phnum * phentsize > elf.len() {
+            return false;
+        }
+
+        self.set_cpu_68040(true);
+        self.bus.ram[..self.ram_size as usize].fill(0);
+
+        let mut end_addr: u32 = 0;
+        for i in 0..phnum {
+            let o = phoff + i * phentsize;
+            if u32be(o) != 1 {
+                continue; // PT_LOAD only
+            }
+            let off = u32be(o + 4) as usize;
+            let paddr = u32be(o + 12) as usize;
+            let filesz = u32be(o + 16) as usize;
+            let memsz = u32be(o + 20) as usize;
+            if off + filesz > elf.len() || paddr + memsz > self.ram_size as usize {
+                return false;
+            }
+            self.bus.ram[paddr..paddr + filesz].copy_from_slice(&elf[off..off + filesz]);
+            end_addr = end_addr.max((paddr + memsz) as u32);
+        }
+        if end_addr == 0 {
+            return false;
+        }
+
+        // Initialize text display and palette (normally set up by the IPL ROM).
+        self.bus.wr8(0xe82601, 0x20);
+        self.bus.wr8(0xe82200, 0x00);
+        self.bus.wr8(0xe82201, 0x00);
+        for i in 1..16u32 {
+            self.bus.wr8(0xe82200 + i * 2, 0xff);
+            self.bus.wr8(0xe82201 + i * 2, 0xfe);
+        }
+
+        // Stack layout matching NetBSD/x68k exec_image.S trampoline -> jsr (entry):
+        //   (sp+0):  return address (0)
+        //   (sp+4):  firstpa (0)
+        //   (sp+8):  physsize (ram_size)
+        //   (sp+12): esym (end_addr)
+        let sp = self.ram_size - 0x1000;
+        let write_u32 = |ram: &mut [u8], addr: u32, val: u32| {
+            ram[addr as usize..addr as usize + 4].copy_from_slice(&val.to_be_bytes());
+        };
+        write_u32(&mut self.bus.ram, sp, 0);
+        write_u32(&mut self.bus.ram, sp + 4, 0);
+        write_u32(&mut self.bus.ram, sp + 8, self.ram_size);
+        write_u32(&mut self.bus.ram, sp + 12, end_addr);
+
+        self.cpu.dar = [0; 16];
+        self.cpu.dar[15] = sp;
+        self.cpu.sp = [sp; 8];
+        self.cpu.vbr = 0;
+        self.cpu.set_sr(0x2700);
+        self.cpu.pc = entry;
+        self.cpu.set_irq(0);
+        self.clk_used = 0;
+        self.since_reset = 0;
+        self.frames = 0;
+        self.loader.boot(false);
+        true
+    }
+
     pub fn reset(&mut self) {
         self.bus.reset();
         self.bus.reset_overlay = true;

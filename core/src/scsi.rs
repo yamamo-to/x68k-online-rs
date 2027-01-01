@@ -34,9 +34,14 @@ fn fingerprint(data: &[u8]) -> u64 {
 }
 
 fn block_size(data: &[u8]) -> usize {
-    if data.starts_with(MAGIC) || data.len().is_multiple_of(1024) {
-        1024
-    } else if data.len().is_multiple_of(512) {
+    if data.starts_with(MAGIC) {
+        let bs = u16::from_be_bytes([data[8], data[9]]) as usize;
+        if matches!(bs, 256 | 512 | 1024) {
+            return bs;
+        }
+        return 1024;
+    }
+    if data.len().is_multiple_of(512) {
         512
     } else {
         256
@@ -775,13 +780,18 @@ impl Scsi {
                 }
             }
             0x12 => {
+                let lun = cmd.get(1).copied().unwrap_or(0) >> 5;
                 let n = cmd.get(4).copied().unwrap_or(0) as usize;
                 let mut inq = vec![0u8; 36];
-                inq[2] = 0x02;
-                inq[3] = 0x02;
-                inq[4] = 31;
-                inq[8..16].copy_from_slice(b"X68K    ");
-                inq[16..32].copy_from_slice(b"SCSI DISK IMAGE ");
+                if lun != 0 {
+                    inq[0] = 0x7f;
+                } else {
+                    inq[2] = 0x02;
+                    inq[3] = 0x02;
+                    inq[4] = 31;
+                    inq[8..16].copy_from_slice(b"X68K    ");
+                    inq[16..32].copy_from_slice(b"SCSI DISK IMAGE ");
+                }
                 inq.truncate(if n == 0 { 36 } else { n.min(36) });
                 self.spc.data = inq;
             }

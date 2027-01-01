@@ -78,6 +78,9 @@ pub struct Bus {
     pub fault: u8,
     pub icount: i32,
     pub reset_overlay: bool,
+    /// When true (68030 mode), addresses >= 16 MB raise a bus error instead of wrapping.
+    #[serde(skip)]
+    pub addr_32bit: bool,
 }
 
 impl Bus {
@@ -123,6 +126,7 @@ impl Bus {
             fault: 0,
             icount: 0,
             reset_overlay: false,
+            addr_32bit: false,
         }
     }
 
@@ -410,6 +414,9 @@ impl Bus {
 
     #[inline]
     pub fn rd8(&mut self, adr: u32) -> u8 {
+        if self.addr_32bit && adr >= 0x0100_0000 {
+            return self.bus_err(1);
+        }
         let a = adr & 0xffffff;
         if a < self.ram_end {
             if self.reset_overlay && a < 8 {
@@ -531,6 +538,10 @@ impl Bus {
 
     #[inline]
     pub fn wr8(&mut self, adr: u32, v: u8) {
+        if self.addr_32bit && adr >= 0x0100_0000 {
+            self.bus_err(2);
+            return;
+        }
         let a = adr & 0xffffff;
         if a < self.ram_end {
             self.ram[a as usize] = v;
@@ -653,6 +664,10 @@ impl Bus {
 
     #[inline]
     fn rd(&mut self, adr: u32, n: u32) -> u32 {
+        if self.addr_32bit && adr >= 0x0100_0000 {
+            self.bus_err(1);
+            return 0;
+        }
         let a = adr & 0xffffff;
         if (8..self.ram_end - 4).contains(&a) {
             let s = &self.ram[a as usize..a as usize + 4];
@@ -663,6 +678,10 @@ impl Bus {
 
     #[inline]
     fn wr(&mut self, adr: u32, n: u32, v: u32) {
+        if self.addr_32bit && adr >= 0x0100_0000 {
+            self.bus_err(2);
+            return;
+        }
         let a = adr & 0xffffff;
         if a < self.ram_end - 4 {
             for i in 0..n {

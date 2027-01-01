@@ -17,6 +17,7 @@ On the public site you can start these right away:
 
 - Human68k 3.02
 - SX-Window 3.1 (boots from a hard disk assembled from the five disks: system, applications 1 and 2, dictionary and extension)
+- NetBSD/x68k 10.2 (RAMDISK installer and shell environment running in 68040 mode, offline)
 
 IPL ROM 1.0 and these disks were released free of charge by Sharp and other rights holders. `bundle/` holds the unmodified archives distributed by [X68000 LIBRARY](http://retropc.net/x68000/software/sharp/). Read their [terms](http://retropc.net/x68000/software/sharp/license.htm) (Japanese) before use.
 Ten replacement fonts made from the Shinonome fonts, the KH Dot Font and others are included. No real CGROM and no commercial games are included. See [bundle/README.md](bundle/README.md).
@@ -129,7 +130,7 @@ scsi = ["boot.hds"]
 
 If `media/` contains `iplrom.dat`, `cgrom.dat` and `disk.xdf`, they are loaded automatically when the page is opened through `--serve`. `media/` is ignored by Git and left out of published builds.
 
-With `media/games.json`, a game list appears at startup. Open the page with `?game=<id>` to start a game directly. Paths are relative to `media/`. `"mouse": "on"` or `"mouse": "pad"` sets the default mouse mode for a game. `disk` may be a list of files, and `en` holds English text. See `bundle/games.json` for an example.
+With `media/games.json`, a game list appears at startup. Open the page with `?run=<id>` (the older `?game=<id>` is also accepted) to start an entry directly. Paths are relative to `media/`. `"mouse": "on"` or `"mouse": "pad"` sets the default mouse mode for a game. `disk` may be a list of files, and `en` holds English text. See `bundle/games.json` for an example.
 
 ```json
 { "games": [ { "id": "sample", "title": "Sample", "disk": "disks/sample/disk.zip",

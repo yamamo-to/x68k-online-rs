@@ -17,6 +17,7 @@ Rust と WebAssembly で作った、ブラウザで動く X68000 エミュレー
 
 - Human68k 3.02
 - SX-Window 3.1（システム、アプリケーション 1・2、辞書、拡張の 5 枚組をまとめたハードディスクから起動）
+- NetBSD/x68k 10.2（68040 モードで動く RAMDISK インストーラ／シェル環境、オフライン）
 
 IPL ROM 1.0 とこれらのディスクは、シャープ株式会社などが無償公開したソフトウェアです。[X68000 LIBRARY](http://retropc.net/x68000/software/sharp/) で配布されているアーカイブを無改変で `bundle/` に収録しています。使う前に[許諾条件](http://retropc.net/x68000/software/sharp/license.htm)をお読みください。
 フォントには、東雲フォントや KHドットフォントなどから作った 10 書体の代替フォントを使います。実機の CGROM と市販ゲームは含みません。詳しくは [bundle/README.md](bundle/README.md) をご覧ください。
@@ -129,7 +130,7 @@ scsi = ["boot.hds"]
 
 `media/` に `iplrom.dat`、`cgrom.dat`、`disk.xdf` を置くと、`--serve` で開いたときに自動で読み込みます。`media/` は Git の管理対象外で、公開用のビルドにも含まれません。
 
-`media/games.json` があると、起動時にゲーム一覧を表示します。`?game=<id>` を付けて開くと、そのゲームをすぐに起動します。パスは `media/` からの相対パスです。`"mouse": "on"` か `"mouse": "pad"` を書くと、そのゲームのマウスの初期設定になります。`disk` を配列にすると複数のファイルをまとめられ、`en` に英語の説明を書けます。書き方は `bundle/games.json` を参考にしてください。
+`media/games.json` があると、起動時にゲーム一覧を表示します。`?run=<id>`（旧 `?game=<id>` も可）を付けて開くと、そのソフトをすぐに起動します。パスは `media/` からの相対パスです。`"mouse": "on"` か `"mouse": "pad"` を書くと、そのゲームのマウスの初期設定になります。`disk` を配列にすると複数のファイルをまとめられ、`en` に英語の説明を書けます。書き方は `bundle/games.json` を参考にしてください。
 
 ```json
 { "games": [ { "id": "sample", "title": "サンプル", "disk": "disks/sample/disk.zip",

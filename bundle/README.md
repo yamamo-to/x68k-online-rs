@@ -21,6 +21,11 @@ Follow the [terms](sharp/license.txt) (Japanese, Shift_JIS, identical to the cop
 再配布が認められたフォントから作った代替フォントです。実機の CGROM は含みません。出典とライセンスは [fonts/LICENSE.txt](fonts/LICENSE.txt) にあります。
 Replacement fonts made from freely redistributable fonts. No real CGROM is included. See [fonts/LICENSE.txt](fonts/LICENSE.txt).
 
+## netbsd/
+
+[NetBSD/x68k 10.2](https://cdn.netbsd.org/pub/NetBSD/NetBSD-10.2/x68k/binary/kernel/) の RAMDISK 内蔵インストーラカーネル（`netbsd-INSTALL.gz`）です。BSD ライセンスで配布されています。詳細は [netbsd/LICENSE.txt](netbsd/LICENSE.txt) にあります。
+RAMDISK installer kernel (`netbsd-INSTALL.gz`) from NetBSD/x68k 10.2, distributed under the BSD license. See [netbsd/LICENSE.txt](netbsd/LICENSE.txt).
+
 ## covers/
 
 一覧に表示する画面写真です。

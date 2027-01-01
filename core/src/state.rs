@@ -200,10 +200,16 @@ impl Machine {
         if s.rom != fnv(&self.bus.ipl) {
             return Err(StateError::OtherRom);
         }
-        let ok = s.cpu.cpu_type == CpuType::M68000
-            && s.cpu.address_mask == self.cpu.address_mask
-            && s.cpu.is_pre_68020
-            && !s.cpu.has_pmmu
+        let cpu_ok = match s.cpu.cpu_type {
+            CpuType::M68000 => {
+                s.cpu.address_mask == 0x00ff_ffff && s.cpu.is_pre_68020 && !s.cpu.has_pmmu
+            }
+            CpuType::M68040 => {
+                s.cpu.address_mask == 0xffff_ffff && !s.cpu.is_pre_68020 && s.cpu.has_pmmu
+            }
+            _ => false,
+        };
+        let ok = cpu_ok
             && s.cpu.prefetch_count <= 2
             && (1..=100).contains(&s.clock_mhz)
             && (0..100).contains(&s.clk_used)
@@ -246,6 +252,7 @@ impl Machine {
             self.bus.scsi.restore(&changes);
         }
         self.cpu = s.cpu;
+        self.bus.addr_32bit = self.cpu.cpu_type != CpuType::M68000;
         self.clock_mhz = s.clock_mhz;
         self.ram_size = s.ram_size;
         self.clk_used = s.clk_used;

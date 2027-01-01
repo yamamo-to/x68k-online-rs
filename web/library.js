@@ -31,10 +31,11 @@ export async function loadGames() {
     if (!r.ok) return games;
     const data = await r.json();
     ipl = resolve(data.ipl, url);
-    // `disk` is one path, or a list of paths or { file, label }.
-    games = (data.games ?? []).filter((g) => g.id && g.disk).map((g) => localized({
+    // `disk` is one path, or a list of paths or { file, label }; `kernel` is an ELF kernel path.
+    games = (data.games ?? []).filter((g) => g.id && (g.disk || g.kernel)).map((g) => localized({
       ...g, id: String(g.id), title: String(g.title || g.id), cover: resolve(g.cover, url),
-      disks: [g.disk].flat().map((d) => localized({ en: d.en, label: d.label, url: resolve(d.file ?? d, url) }, 'label')),
+      kernel: resolve(g.kernel, url),
+      disks: g.disk ? [g.disk].flat().map((d) => localized({ en: d.en, label: d.label, url: resolve(d.file ?? d, url) }, 'label')) : [],
     }, 'title', 'genre', 'note'));
   } catch {}
   return games;

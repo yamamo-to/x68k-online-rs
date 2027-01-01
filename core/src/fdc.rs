@@ -7,6 +7,7 @@ mod d88;
 use crate::irq::Irq;
 
 pub const XDF_SIZE: usize = 1_261_568;
+pub const RAW_2HC_SIZE: usize = 1_228_800;
 /// Frames between inserting a disk and the drive reporting ready.
 pub const INSERT_DELAY: u8 = 3;
 
@@ -84,9 +85,10 @@ fn dim_format(data: &[u8]) -> Option<Format> {
     (exact || &data[0xab..0xb6] == b"DIFC HEADER").then_some(f)
 }
 
-/// Whether `data` looks like an XDF, DIM or D88 image.
+/// Whether `data` looks like an XDF, raw 2HC, DIM or D88 image.
 pub fn is_supported(data: &[u8]) -> bool {
     data.len() == XDF_SIZE
+        || data.len() == RAW_2HC_SIZE
         || d88::parse(data).is_some()
         || dim_format(data).is_some_and(|f| dim_complete(data, f))
 }
@@ -165,6 +167,11 @@ impl Disk {
             cur: 0,
             d88: Vec::new(),
         };
+        if data.len() == RAW_2HC_SIZE {
+            d.format = Format::Hc;
+            d.image = data.to_vec();
+            return Some(d);
+        }
         if data.len() != XDF_SIZE
             && let Some((index, size)) = d88::parse(data)
         {
@@ -233,6 +240,7 @@ impl Disk {
         let tracks = match &self.dim_tracks {
             Some(t) if t.len() == DIM_TRACKS && self.dim_header.len() == DIM_HEADER => DIM_TRACKS,
             None if self.format == Format::Hd => 154,
+            None if self.format == Format::Hc => 160,
             _ => return false,
         };
         self.image.len() == tracks * self.format.track_size()

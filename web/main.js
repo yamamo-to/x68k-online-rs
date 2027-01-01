@@ -7,7 +7,7 @@ import { ACTIONS, bindings, keyAction, pads, padBits, padHeld, normalize } from 
 import { openControls } from './controls.js';
 import { Mouse, modeFor, saveMode } from './mouse.js';
 import { store, pref, setPref } from './store.js';
-import { DISK_EXT, HDD_EXT, HDS_EXT, ANY_DISK_EXT, ROM_EXT, isArchive, unpack, byName, digest, download } from './files.js';
+import { DISK_EXT, HDD_EXT, HDS_EXT, ANY_DISK_EXT, ROM_EXT, isArchive, unpack, gunzip, byName, digest, download } from './files.js';
 import { CGROM_SIZE, initFonts, openFonts, currentFont, hasFonts, forgetFont } from './fonts.js';
 import { games, ipl as listedIpl, loadGames, showLibrary } from './library.js';
 import { openStates } from './states.js';
@@ -29,6 +29,7 @@ let font = null; // Replacement CGROM, or null for the base one.
 // Disks created here have `blank` set and no original.
 let set = [];
 let game = null; // Library entry being played.
+let kernel = null; // Direct-boot ELF kernel bytes, if any.
 const disks = [null, null];
 // Hard disks kept in the browser, and the one attached.
 let hdds = [], mounted = Array(16).fill(null);
@@ -586,8 +587,9 @@ function setGame(g) {
   game = g;
   document.title = g ? `${g.title} - x68k-online-rs` : 'x68k-online-rs';
   const url = new URL(location.href);
-  if (g) url.searchParams.set('game', g.id);
-  else url.searchParams.delete('game');
+  url.searchParams.delete('game');
+  if (g) url.searchParams.set('run', g.id);
+  else url.searchParams.delete('run');
   history.replaceState(null, '', url);
   mouse.release();
   setMouse(modeFor(g));
@@ -617,6 +619,7 @@ async function openFiles(d, list) {
         set = [];
         const left = !!game;
         setGame(null);
+        kernel = null;
         if (left) hdds = hdds.filter((e) => !e.built);
         if (!added.length && left) { mounted.fill(null); mounted[0] = await rememberedHdd(null); showHdd(); }
       }
@@ -667,6 +670,11 @@ async function launch(g) {
   openAudio();
   status(tr('{0} を読み込み中…', g.title));
   try {
+    let nextKernel = null;
+    if (g.kernel) {
+      const raw = await fetchBytes(g.kernel);
+      nextKernel = (raw[0] === 0x1f && raw[1] === 0x8b) ? await gunzip(raw, 12 << 20) : raw;
+    }
     const files = (await Promise.all(g.disks.map(async (d) => {
       const name = decodeURIComponent(new URL(d.url).pathname.split('/').pop());
       return (await expand([{ name, bytes: await fetchBytes(d.url) }], DISK_EXT)).map((f) => ({ ...f, from: d }));
@@ -688,6 +696,7 @@ async function launch(g) {
     const attached = await rememberedHdd(g, builtHdd);
     const attachedScsi = await rememberedScsi(g);
     set = made;
+    kernel = nextKernel;
     setGame(g);
     mounted.fill(null);
     mounted[0] = attached;
@@ -886,6 +895,13 @@ function start(discard = false) {
   disks.forEach((disk, d) => { swapWait[d] = 0; if (disk) mount(d); });
   mountHdd();
   mountScsi();
+  if (kernel) {
+    stage(kernel);
+    if (!x.x68k_boot_kernel()) {
+      status(tr('カーネルを起動できませんでした'), true);
+      return;
+    }
+  }
   clearInput();
   setFast(false);
   audioOn = false;
@@ -1116,7 +1132,7 @@ canvas.addEventListener('keydown', press);
 canvas.addEventListener('keyup', release);
 canvas.addEventListener('blur', releaseAll);
 $('start').onclick = () => start();
-$('reset').onclick = () => { clearInput(); x.x68k_reset(); x.x68k_audio_clear(); audio.flush(); canvas.focus(); };
+$('reset').onclick = () => { if (kernel) { start(); return; } clearInput(); x.x68k_reset(); x.x68k_audio_clear(); audio.flush(); canvas.focus(); };
 $('fast').onclick = () => { setFast(!fast); syncAudio(); canvas.focus(); };
 $('open-library').onclick = () => ($('library').hidden ? openLibrary() : hideLibrary());
 $('close-library').onclick = hideLibrary;
@@ -1300,7 +1316,8 @@ try {
     if (canStart() && (disks[0] || hasHdd())) start();
   } else if (games.length) {
     $('open-library').hidden = false;
-    const wanted = games.find((g) => g.id === new URLSearchParams(location.search).get('game'));
+    const params = new URLSearchParams(location.search);
+    const wanted = games.find((g) => g.id === (params.get('run') ?? params.get('game')));
     if (wanted && canStart()) await launch(wanted);
     // With a home page, arriving without a game is for opening one's own disks.
     else if (!config.home || !canStart()) await openLibrary();

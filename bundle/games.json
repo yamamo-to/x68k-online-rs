@@ -63,6 +63,17 @@
       "en": {
         "note": "A mouse-driven GUI. Boots from a hard disk containing all five disks. Double-click the A drive icon to see its apps."
       }
+    },
+    {
+      "id": "netbsd",
+      "title": "NetBSD/x68k 10.2",
+      "genre": "OS",
+      "cover": "covers/netbsd.png",
+      "kernel": "netbsd/netbsd-INSTALL.gz",
+      "note": "68040 モードで動く UNIX 系 OS です。メニューで x を押すとシェルを使えます（ネットワークなし）。",
+      "en": {
+        "note": "A Unix-like OS running in 68040 mode. Press x in the menu to drop to a shell (offline)."
+      }
     }
   ]
 }

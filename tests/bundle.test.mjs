@@ -36,7 +36,12 @@ test('bundled archives are the originals and carry their terms', async () => {
   assert.equal((await open(ipl, ROM_EXT)).length, 0x20000);
   for (const g of games) {
     assert.ok(sums.has(g.cover) && g.en.note, g.id);
-    for (const d of [g.disk].flat()) {
+    if (g.kernel) {
+      assert.ok(sums.has(g.kernel), g.kernel);
+      const elf = zlib.gunzipSync(read(g.kernel));
+      assert.deepEqual([...elf.subarray(0, 4)], [0x7f, 0x45, 0x4c, 0x46], g.kernel);
+    }
+    for (const d of g.disk ? [g.disk].flat() : []) {
       used.push(d.file ?? d);
       if (d.file) assert.ok(d.en.label, d.file);
       assert.equal((await open(d.file ?? d, DISK_EXT)).length, 1261568);
@@ -50,9 +55,16 @@ test('bundled fonts are complete and licensed', () => {
   assert.match(license, /Copyright \(c\).*Keitarou Hiraki/);
   assert.match(license, /SIL OPEN FONT LICENSE Version 1\.1/);
   const { fonts } = json('fonts/fonts.json');
-  assert.equal(fonts.length, [...sums.keys()].filter((f) => f.endsWith('.gz')).length);
+  assert.equal(fonts.length, [...sums.keys()].filter((f) => f.startsWith('fonts/') && f.endsWith('.gz')).length);
   for (const f of fonts) {
     assert.ok(sums.has(`fonts/${f.file}`) && f.en.label && f.en.note, f.id);
     assert.equal(zlib.gunzipSync(read(`fonts/${f.file}`)).length, 0xc0000, f.id);
   }
+});
+
+test('bundled NetBSD kernel is licensed', () => {
+  const license = read('netbsd/LICENSE.txt').toString();
+  assert.match(license, /The NetBSD Foundation/);
+  assert.ok(sums.has('netbsd/LICENSE.txt'));
+  assert.ok(sums.has('netbsd/netbsd-INSTALL.gz'));
 });

@@ -224,6 +224,7 @@ export const EN = {
   "利用条件": "Terms of use",
   "出典と改変内容": "Credits and changes",
   "Rust ライブラリのライセンス": "Rust library licenses",
+  "カーネルを起動できませんでした": "Could not boot the kernel",
   "X68000 はシャープ株式会社の商標または製品名です。このアプリはシャープ株式会社とは関係ありません。": "X68000 is a trademark or product name of Sharp Corporation. This app is not affiliated with Sharp Corporation.",
 };
 

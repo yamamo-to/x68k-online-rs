@@ -58,6 +58,9 @@ IPL ROM 1.0, Human68k 3.02 and SX-WINDOW ver3.1 in `bundle/sharp/` were released
 `bundle/fonts/` は、東雲フォント、KHドットフォント（SIL Open Font License 1.1）、k8x12、美咲フォント、font8x8 から作った代替フォントです。出典とライセンスは [bundle/fonts/LICENSE.txt](bundle/fonts/LICENSE.txt) にあります。
 `bundle/fonts/` holds replacement fonts made from the Shinonome fonts, the KH Dot Font (SIL Open Font License 1.1), k8x12, the Misaki font and font8x8. See bundle/fonts/LICENSE.txt.
 
+`bundle/netbsd/` は [NetBSD/x68k 10.2](https://www.netbsd.org/ports/x68k/) の公式インストーラカーネル（`netbsd-INSTALL.gz`）です。BSD ライセンスで配布されています。詳細は [bundle/netbsd/LICENSE.txt](bundle/netbsd/LICENSE.txt) にあります。
+`bundle/netbsd/` holds the official NetBSD/x68k 10.2 installer kernel (`netbsd-INSTALL.gz`), distributed under the BSD license. See bundle/netbsd/LICENSE.txt.
+
 実機の CGROM と市販ゲームのディスクは含まれていません。利用者が正当に入手したものを使ってください。
 No real CGROM and no commercial game disks are included. Please use copies you obtained legitimately.
 
