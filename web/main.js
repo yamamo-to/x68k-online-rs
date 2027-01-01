@@ -14,6 +14,7 @@ import { openStates } from './states.js';
 import { listHdds, loadHdd, importHdd, createHdd, registerBuiltHdd, baseOf, changesOf, imageOf, saveHdd, revertHdd, deleteHdd } from './hdd.js';
 import { buildSxWindowHdd, buildLinuxHdd, buildXcHdd } from './sasi-build.js';
 import { buildDoomScsi, patchFloppyAutoexec } from './scsi-build.js';
+import { parseFatImage, buildTransferFloppy } from './fat.js';
 import { NetBridge, localMac } from './net.js';
 import { $, el, button, confirmButton, note, openPanel, closePanel, panelOpen, when } from './ui.js';
 
@@ -153,6 +154,7 @@ function showDrive(d) {
   label(`disk${d}`, disks[d] ? tr('ドライブ {0}: {1}', d, disks[d].name) : tr('ドライブ {0}', d), !!disks[d]);
   $(`eject${d}`).disabled = !disks[d];
   $('open-disks').disabled = !x;
+  $('open-files').disabled = !x;
   refreshSetup();
 }
 
@@ -832,6 +834,153 @@ function openDisks(message) {
     ...scsiSection());
 }
 
+// ---- File exchange (FAT12 / FAT16 browser + Drive 1 transfer floppy) ----
+
+function formatBytes(n) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function liveDiskBytes(d) {
+  if (!disks[d]) return null;
+  if (running && !swapWait[d] && x?.x68k_has_disk(d)) {
+    return output(x.x68k_export_disk(d, 0));
+  }
+  return disks[d].bytes;
+}
+
+async function openFileExchange(selectedId = null, pathParts = [], message = null, isErr = false) {
+  await flushDisks();
+
+  const sources = [];
+  for (const d of [0, 1]) {
+    if (disks[d]) {
+      sources.push({
+        id: `fdd:${d}`,
+        label: `FDD ${d}: ${disks[d].name}`,
+        bytes: () => liveDiskBytes(d),
+      });
+    }
+  }
+  mounted.forEach((h, slot) => {
+    if (h) sources.push({ id: `sasi:${slot}`, label: `HD${slot}: ${h.name}`, bytes: () => imageOf(h) });
+  });
+  mountedScsi.forEach((h, id) => {
+    if (h) sources.push({ id: `scsi:${id}`, label: `SC${id}: ${h.name}`, bytes: () => imageOf(h) });
+  });
+
+  const active = sources.find((s) => s.id === selectedId) ?? sources[0] ?? null;
+
+  const sendFiles = async (fileList) => {
+    const incoming = await Promise.all([...fileList].map(async (f) => ({
+      name: f.name,
+      bytes: new Uint8Array(await f.arrayBuffer()),
+    })));
+    if (!incoming.length) return;
+    // Preserve existing files if drive 1 already holds a transfer floppy.
+    const merged = [];
+    if (disks[1]?.transfer) {
+      const existing = parseFatImage(liveDiskBytes(1));
+      if (existing) {
+        for (const e of existing.tree) {
+          if (!e.dir) merged.push({ name: e.name, bytes: e.read() });
+        }
+      }
+    }
+    merged.push(...incoming);
+    let floppy;
+    try {
+      floppy = buildTransferFloppy(merged);
+    } catch (err) {
+      const msg = err.message === 'too many files'
+        ? tr('ファイルが多すぎます')
+        : tr('フロッピー容量（約 1.2 MB）を超えています');
+      openFileExchange(active?.id ?? null, pathParts, msg, true);
+      return;
+    }
+    const hadDisk = unmount(1);
+    disks[1] = { key: 'transfer:1', name: 'transfer.xdf', original: floppy, bytes: floppy, savedAt: 0, transfer: true };
+    if (running) {
+      if (hadDisk) swapWait[1] = SWAP_FRAMES;
+      else mount(1);
+    }
+    showDrive(1);
+    openFileExchange('fdd:1', [], tr('ドライブ 1 に {0} 件のファイルを入れました（再起動不要）', incoming.length), false);
+  };
+
+  const picker = el('input', { type: 'file', multiple: true });
+  picker.onchange = () => { if (picker.files?.length) sendFiles(picker.files); };
+  const dropZone = el('div', { className: 'file-drop' },
+    el('span', {}, tr('ここにファイルをドロップするか、選んでドライブ 1（交換用フロッピー）に入れます。再起動は不要です。')),
+    el('label', { className: 'file' }, tr('ファイルを選ぶ'), picker));
+  dropZone.ondragover = (e) => { e.preventDefault(); dropZone.classList.add('over'); };
+  dropZone.ondragleave = () => dropZone.classList.remove('over');
+  dropZone.ondrop = (e) => {
+    e.preventDefault();
+    dropZone.classList.remove('over');
+    if (e.dataTransfer?.files?.length) sendFiles(e.dataTransfer.files);
+  };
+
+  const browseNodes = [];
+  if (!sources.length) {
+    browseNodes.push(note(tr('接続中のディスクがありません。')));
+  } else {
+    const sel = el('select', {}, ...sources.map((s) => el('option', { value: s.id, selected: s.id === active.id }, s.label)));
+    sel.onchange = () => openFileExchange(sel.value, []);
+    const controls = [
+      sel,
+      button(tr('更新'), () => openFileExchange(active.id, pathParts)),
+    ];
+    if (disks[1]?.transfer) {
+      controls.push(button(tr('ドライブ 1 を空にする'), () => {
+        unmount(1);
+        disks[1] = null;
+        showDrive(1);
+        openFileExchange(null, []);
+      }));
+    }
+    browseNodes.push(el('div', { className: 'row' }, ...controls));
+
+    const parsed = parseFatImage(active.bytes());
+    if (!parsed) {
+      browseNodes.push(note(tr('FAT12 / FAT16 形式ではないため一覧表示できません。')));
+    } else {
+      let cur = parsed.tree;
+      const validPath = [];
+      for (const part of pathParts) {
+        const sub = cur.find((e) => e.dir && e.name === part);
+        if (!sub) break;
+        validPath.push(part);
+        cur = sub.children;
+      }
+      const pathBar = el('div', { className: 'row' },
+        el('code', { className: 'grow' }, `\\${validPath.join('\\')}`),
+        validPath.length > 0 && button(tr('上へ'), () => openFileExchange(active.id, validPath.slice(0, -1))));
+      browseNodes.push(pathBar);
+
+      if (!cur.length) {
+        browseNodes.push(note(tr('空のフォルダです。')));
+      } else {
+        const rows = cur.map((e) => el('div', { className: 'file-row' },
+          el('span', { className: 'fname', title: e.name }, e.dir ? `[${e.name}]` : e.name),
+          el('span', { className: 'fsize' }, e.dir ? 'DIR' : formatBytes(e.size)),
+          e.dir
+            ? button(tr('開く'), () => openFileExchange(active.id, [...validPath, e.name]))
+            : button(tr('ダウンロード'), () => download(e.read(), e.name))));
+        browseNodes.push(el('div', { className: 'file-list' }, ...rows));
+      }
+    }
+  }
+
+  openPanel(tr('ファイル'),
+    message && note(message, isErr ? 'error' : 'done'),
+    el('h3', {}, tr('PC → X68k（ファイルを送る）')),
+    dropZone,
+    el('h3', {}, tr('X68k → PC（ファイルを取得）')),
+    ...browseNodes);
+}
+
 // ---- Save states ----
 
 const stateErrors = () => ['', tr('対応していない形式のステートです'), tr('別の IPL ROM で保存されたステートです'), tr('ステートが壊れているか、古い版で保存されています'), tr('保存したときと同じハードディスクを接続してください')];
@@ -1271,6 +1420,7 @@ $('library').addEventListener('keydown', (e) => { if (e.code === 'Escape' && run
 const panel = (id, open) => { $(id).onclick = () => { releaseAll(); open(); }; };
 panel('open-states', () => openStates(stateHost()));
 panel('open-disks', openDisks);
+panel('open-files', () => openFileExchange());
 panel('hdd', openDisks);
 panel('open-keys', () => openControls(hint));
 const about = () => openAbout({

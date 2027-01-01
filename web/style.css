@@ -95,6 +95,14 @@ table.keys { width: 100%; table-layout: fixed; border-collapse: collapse; }
 .note.done { color: #9dccbf; }
 label.toggle.option { margin: 14px 0 4px; }
 .disk { padding: 8px 0; border-bottom: 1px solid #2e3036; }
+.file-drop { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px dashed #5a5e68; border-radius: 6px; margin-bottom: 10px; }
+.file-drop.over { border-color: var(--accent); background: rgba(85, 170, 153, .1); }
+.file-list { max-height: 260px; overflow: auto; border: 1px solid #2e3036; border-radius: 6px; margin-top: 8px; }
+.file-row { display: flex; gap: 8px; align-items: center; padding: 5px 10px; border-bottom: 1px solid #2a2c32; font-size: 13px; }
+.file-row:last-child { border-bottom: none; }
+.file-row .fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.file-row .fsize { color: #9a9ea6; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.file-row button { padding: 3px 9px; font-size: 12px; }
 
 a { color: #8cc9b8; }
 code { font-size: 12px; background: #2e3036; padding: 1px 4px; border-radius: 3px; }
