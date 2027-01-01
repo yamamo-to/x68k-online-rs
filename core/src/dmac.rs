@@ -401,6 +401,9 @@ impl Bus {
                 if c.mtc == 0 {
                     c.csr = (c.csr | 0x80) & 0xf7;
                     self.dma_int(ch);
+                    if ch == 0 {
+                        self.fdc.tc(&mut self.irq);
+                    }
                 }
             }
             if self.dma.ch[ch].ocr & 3 != 1 {

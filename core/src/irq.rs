@@ -53,6 +53,13 @@ impl Irq {
         }
     }
 
+    pub fn fdc_clear(&mut self) {
+        self.ioc_status &= !0x80;
+        if self.ioc_source == IocSource::Fdc {
+            self.clear(1);
+        }
+    }
+
     pub fn fdd_int(&mut self) {
         if self.ioc_status & 2 != 0 {
             self.ioc_source = IocSource::Fdd;
@@ -70,7 +77,14 @@ impl Irq {
 
     pub fn ioc_ack(&mut self) -> u32 {
         match self.ioc_source {
-            IocSource::Fdc => self.ioc_vector as u32,
+            IocSource::Fdc => {
+                // FDC INT is level-triggered on Sicilian IOCTRL: keep IPL 1
+                // asserted until SENSEI or the result phase clears bit 7.
+                if self.ioc_status & 0x84 == 0x84 {
+                    self.raise(1);
+                }
+                self.ioc_vector as u32
+            }
             IocSource::Fdd => self.ioc_vector as u32 + 1,
             IocSource::Hdd => self.ioc_vector as u32 + 2,
         }
@@ -86,7 +100,15 @@ impl Irq {
 
     pub fn ioc_write(&mut self, adr: u32, data: u8) {
         match adr {
-            0xe9c001 => self.ioc_status = (self.ioc_status & 0xf0) | (data & 0x0f),
+            0xe9c001 => {
+                self.ioc_status = (self.ioc_status & 0xf0) | (data & 0x0f);
+                if self.ioc_status & 0x84 == 0x84 {
+                    self.ioc_source = IocSource::Fdc;
+                    self.raise(1);
+                } else if self.ioc_source == IocSource::Fdc {
+                    self.clear(1);
+                }
+            }
             0xe9c003 => self.ioc_vector = data & 0xfc,
             _ => {}
         }

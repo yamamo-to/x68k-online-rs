@@ -580,6 +580,13 @@ impl Fdc {
         self.bufnum != 0
     }
 
+    /// Asserts Terminal Count (DMAC ch0 DONE), ending an active multi-sector transfer.
+    pub fn tc(&mut self, irq: &mut Irq) {
+        if self.bufnum != 0 {
+            self.end_phase(irq);
+        }
+    }
+
     fn ready(&self) -> bool {
         self.fdd.is_ready(self.drv) || self.force_ready
     }
@@ -732,7 +739,7 @@ impl Fdc {
                     self.rdnum = 1;
                 }
                 self.st[0] = 0x80;
-                irq.ioc_status &= !0x80;
+                irq.fdc_clear();
             }
             10 => {
                 self.st[0] = us;
@@ -858,7 +865,7 @@ impl Fdc {
                 self.rdptr += 1;
                 self.rdnum -= 1;
                 if self.rdnum == 0 {
-                    irq.ioc_status &= !0x80;
+                    irq.fdc_clear();
                 }
                 r
             }
@@ -915,11 +922,16 @@ impl Fdc {
                 self.ctrl = data;
             }
             0xe94007 => {
-                self.drv = if data & 0x80 != 0 {
+                let next = if data & 0x80 != 0 {
                     (data & 3) as i32
                 } else {
                     -1
+                };
+                if next >= 0 && next != self.drv && self.fdd.is_ready(next) {
+                    self.st[0] = 0xc0 | (next as u8);
+                    irq.fdc_int();
                 }
+                self.drv = next;
             }
             _ => {}
         }
