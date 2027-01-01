@@ -94,6 +94,44 @@
       "en": {
         "note": "NOMMU Linux running on 68000 (16 MHz, 12 MB RAM). Includes BusyBox, uemacs and rogue; type exit to return to Human68k (offline)."
       }
+    },
+    {
+      "id": "xc21",
+      "title": "C Compiler PRO-68K 2.1 (XC)",
+      "genre": "DEV",
+      "cover": "covers/xc21.png",
+      "hdd": {
+        "fromDisks": true,
+        "builder": "xc",
+        "name": "xc21.hdf"
+      },
+      "disk": [
+        {
+          "file": "sharp/XC2101I.LZH",
+          "label": "システムディスク 1",
+          "en": {
+            "label": "System disk 1"
+          }
+        },
+        {
+          "file": "sharp/XC2102I.LZH",
+          "label": "システムディスク 2",
+          "en": {
+            "label": "System disk 2"
+          }
+        },
+        {
+          "file": "sharp/XC2103I.LZH",
+          "label": "システムディスク 3",
+          "en": {
+            "label": "System disk 3"
+          }
+        }
+      ],
+      "note": "シャープ純正の C コンパイラ（XC）と X-BASIC をまとめた開発用 HDD です。起動後すぐに cc hello.c → hello でコンパイル・実行を試せます。",
+      "en": {
+        "note": "Sharp's C Compiler PRO-68K (XC) and X-BASIC on a pre-configured hard disk. Try cc hello.c then hello right after boot."
+      }
     }
   ]
 }

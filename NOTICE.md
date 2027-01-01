@@ -52,8 +52,8 @@ The built core includes these libraries, used under the MIT license: [licenses/r
 
 ## ROM とソフトウェア / ROMs and software
 
-`bundle/sharp/` の IPL ROM 1.0、Human68k 3.02、SX-WINDOW ver3.1 は、シャープ株式会社、株式会社ハドソン、株式会社計測技研、株式会社アクセス、株式会社アイエヌシーのご好意により、@nifty シャープ・プロダクツ・ユーザーズ・フォーラムで無償公開されたソフトウェアです。[X68000 LIBRARY](http://retropc.net/x68000/software/sharp/) で配布されているアーカイブを無改変で収録しています。著作権は権利各社に帰属し、[許諾条件](bundle/sharp/license.txt)（Shift_JIS）が適用されます。
-IPL ROM 1.0, Human68k 3.02 and SX-WINDOW ver3.1 in `bundle/sharp/` were released free of charge on the @nifty Sharp Products Users' Forum by courtesy of Sharp, Hudson, Keisoku Giken, ACCESS and INC. The archives from X68000 LIBRARY are included unmodified. Copyright remains with the rights holders and their terms (Japanese, Shift_JIS) apply.
+`bundle/sharp/` の IPL ROM 1.0、Human68k 3.02、SX-WINDOW ver3.1、C Compiler PRO-68K ver2.1（XC）は、シャープ株式会社、株式会社ハドソン、株式会社計測技研、株式会社アクセス、株式会社アイエヌシーのご好意により、@nifty シャープ・プロダクツ・ユーザーズ・フォーラムで無償公開されたソフトウェアです。[X68000 LIBRARY](http://retropc.net/x68000/software/sharp/) で配布されているアーカイブを無改変で収録しています。著作権は権利各社に帰属し、[許諾条件](bundle/sharp/license.txt)（Shift_JIS）が適用されます。
+IPL ROM 1.0, Human68k 3.02, SX-WINDOW ver3.1 and C Compiler PRO-68K ver2.1 (XC) in `bundle/sharp/` were released free of charge on the @nifty Sharp Products Users' Forum by courtesy of Sharp, Hudson, Keisoku Giken, ACCESS and INC. The archives from X68000 LIBRARY are included unmodified. Copyright remains with the rights holders and their terms (Japanese, Shift_JIS) apply.
 
 `bundle/fonts/` は、東雲フォント、KHドットフォント（SIL Open Font License 1.1）、k8x12、美咲フォント、font8x8 から作った代替フォントです。出典とライセンスは [bundle/fonts/LICENSE.txt](bundle/fonts/LICENSE.txt) にあります。
 `bundle/fonts/` holds replacement fonts made from the Shinonome fonts, the KH Dot Font (SIL Open Font License 1.1), k8x12, the Misaki font and font8x8. See bundle/fonts/LICENSE.txt.

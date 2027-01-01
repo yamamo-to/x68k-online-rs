@@ -12,6 +12,7 @@ Software released free of charge on the @nifty Sharp Products Users' Forum by co
 - `X68BIOSE.LZH`: IPL ROM 1.0
 - `HUMN302I.LZH`: Human68k 3.02
 - `SXWN311I.LZH`, `SXWN312I.LZH`, `SXWN313I.LZH`, `SXWN315I.LZH`, `SXWN316I.LZH`: SX-WINDOW ver3.1
+- `XC2101I.LZH`, `XC2102I.LZH`, `XC2103I.LZH`: C Compiler PRO-68K ver2.1 (XC)
 
 [許諾条件](sharp/license.txt)（Shift_JIS、各アーカイブ内の `許諾条件.txt` と同一）に従ってください。無償配布に限られ、営利目的の行為は禁止されています。IPL ROM の解析と改変は認められていません。
 Follow the [terms](sharp/license.txt) (Japanese, Shift_JIS, identical to the copy inside each archive). Distribution must be free of charge and any for-profit use is prohibited. The IPL ROM may not be analyzed or modified.

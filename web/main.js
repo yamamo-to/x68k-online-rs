@@ -12,7 +12,7 @@ import { CGROM_SIZE, initFonts, openFonts, currentFont, hasFonts, forgetFont } f
 import { games, ipl as listedIpl, loadGames, showLibrary } from './library.js';
 import { openStates } from './states.js';
 import { listHdds, loadHdd, importHdd, createHdd, registerBuiltHdd, baseOf, changesOf, imageOf, saveHdd, revertHdd, deleteHdd } from './hdd.js';
-import { buildSxWindowHdd, buildLinuxHdd } from './sasi-build.js';
+import { buildSxWindowHdd, buildLinuxHdd, buildXcHdd } from './sasi-build.js';
 import { $, el, button, confirmButton, note, openPanel, closePanel, panelOpen, when } from './ui.js';
 
 const canvas = $('screen');
@@ -707,7 +707,7 @@ async function launch(g) {
       ? await registerBuiltHdd(hdds, {
         key: `hdd:game:${g.id}`,
         name: g.hdd.name || `${g.id}.hdf`,
-        bytes: buildSxWindowHdd(files.map((f) => f.bytes)),
+        bytes: (g.hdd.builder === 'xc' ? buildXcHdd : buildSxWindowHdd)(files.map((f) => f.bytes)),
       })
       : g.hdd?.fromZip
         ? await (async () => {

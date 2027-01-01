@@ -457,3 +457,38 @@ export function buildLinuxHdd(humanFloppy, linuxFiles, size = SASI_20MB) {
   put('AUTOEXEC.BAT', new TextEncoder().encode('LINUX.X\r\n'));
   return buildSasiImage(tree, size);
 }
+
+/** Builds a bootable 20 MB SASI HDF for C Compiler PRO-68K ver2.1 (XC) with a sample HELLO.C. */
+export function buildXcHdd(floppies, size = SASI_20MB) {
+  const tree = mergeTrees(floppies.map(readFat12));
+  replaceText(tree, ['CONFIG.SYS'], (t) => t.replace(/\/DB:\\X68K\.DIC/gi, '/DA:\\X68K.DIC'));
+  const put = (name, text) => {
+    const entry = makeFatEntry(name, new TextEncoder().encode(text));
+    const idx = tree.findIndex((e) => e.name.toUpperCase() === entry.name);
+    if (idx >= 0) tree[idx] = entry;
+    else tree.push(entry);
+  };
+  put('AUTOEXEC.BAT', [
+    'echo off',
+    'path A:\\;A:\\BIN;A:\\SYS;A:\\CC;A:\\BASIC2;A:\\ETC;',
+    'set include=A:\\INCLUDE',
+    'set lib=A:\\LIB',
+    'set cc=A:\\CC',
+    'temp=A:',
+    'cls',
+    'echo C Compiler PRO-68K ver2.1 (XC) / X-BASIC',
+    'echo Try: cc hello.c   then   hello',
+    'echo  or: basic',
+    '',
+  ].join('\r\n'));
+  put('HELLO.C', [
+    '#include <stdio.h>',
+    '',
+    'int main(void) {',
+    '    printf("Hello from X68000 C Compiler PRO-68K (XC)!\\n");',
+    '    return 0;',
+    '}',
+    '',
+  ].join('\r\n'));
+  return buildSasiImage(tree, size);
+}
