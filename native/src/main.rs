@@ -62,6 +62,10 @@ fn run() -> Result<(), String> {
     let mut serve = None;
     let mut serve_listen = None;
     let mut config_path = None;
+    let mut cli_kernel = None;
+    let mut cli_bootdev = None;
+    let mut cli_clock = None;
+    let mut cli_ram = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -75,6 +79,37 @@ fn run() -> Result<(), String> {
             }
             "--config" => {
                 config_path = Some(PathBuf::from(args.get(i + 1).ok_or("--config")?));
+                i += 2;
+            }
+            "--kernel" => {
+                cli_kernel = Some(PathBuf::from(args.get(i + 1).ok_or("--kernel")?));
+                i += 2;
+            }
+            "--bootdev" => {
+                let s = args.get(i + 1).ok_or("--bootdev")?;
+                let v = if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
+                    u32::from_str_radix(hex, 16)
+                } else {
+                    s.parse::<u32>()
+                }
+                .map_err(|e| format!("--bootdev: {e}"))?;
+                cli_bootdev = Some(v);
+                i += 2;
+            }
+            "--clock" => {
+                let v = args.get(i + 1).ok_or("--clock")?.parse::<u32>().map_err(|e| e.to_string())?;
+                if !(1..=50).contains(&v) {
+                    return Err("--clock must be 1-50 (MHz)".into());
+                }
+                cli_clock = Some(v);
+                i += 2;
+            }
+            "--ram" => {
+                let v = args.get(i + 1).ok_or("--ram")?.parse::<u32>().map_err(|e| e.to_string())?;
+                if !(1..=12).contains(&v) {
+                    return Err("--ram must be 1-12 (MB)".into());
+                }
+                cli_ram = Some(v);
                 i += 2;
             }
             "--serve" => {
@@ -118,6 +153,15 @@ fn run() -> Result<(), String> {
     let ipl = fs::read(rom_dir.join("iplrom.dat")).map_err(|e| format!("iplrom.dat: {e}"))?;
     let cg = fs::read(rom_dir.join("cgrom.dat")).map_err(|e| format!("cgrom.dat: {e}"))?;
     let mut machine = Machine::new(&ipl, &cg).map_err(|e| e.to_string())?;
+    if let Some(mb) = cli_ram.or(settings.ram) {
+        let size = mb << 20;
+        machine.ram_size = size;
+        machine.bus.set_ram_size(size);
+        machine.reset();
+    }
+    if let Some(mhz) = cli_clock.or(settings.clock) {
+        machine.clock_mhz = mhz as i32;
+    }
     machine.set_fast_load(true);
     machine.set_audio(true);
     let now = std::time::SystemTime::now()
@@ -162,6 +206,22 @@ fn run() -> Result<(), String> {
         }
     }
 
+    if let Some(kernel_path) = cli_kernel.or(settings.kernel) {
+        let elf = fs::read(&kernel_path).map_err(|e| format!("{}: {e}", kernel_path.display()))?;
+        if elf.starts_with(&[0x1f, 0x8b]) {
+            return Err(format!(
+                "{}: kernel is gzip-compressed; decompress it first (e.g. gunzip)",
+                kernel_path.display()
+            ));
+        }
+        let bootdev = cli_bootdev
+            .or(settings.bootdev)
+            .unwrap_or(if scsi.is_empty() { 0 } else { 0xa110_0204 });
+        if !machine.boot_netbsd_elf(&elf, bootdev, 0) {
+            return Err(format!("{}: not a valid m68k ELF kernel", kernel_path.display()));
+        }
+    }
+
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
     let audio = sdl.audio()?;
@@ -199,6 +259,7 @@ fn run() -> Result<(), String> {
     };
 
     let mut events = sdl.event_pump()?;
+    let mut mouse = DesktopMouse::default();
     let mut input = Input::open();
     let mut keys = Keyboard::default();
     let mut pad = Pad::default();
@@ -213,7 +274,7 @@ fn run() -> Result<(), String> {
     let mut flush_at = Instant::now();
 
     loop {
-        if poll_desktop(&mut events, &mut machine)? {
+        if poll_desktop(&mut events, &mut machine, &mut mouse)? {
             flush(&mut machine, &disks, &hdd, &scsi)?;
             return Ok(());
         }
@@ -322,7 +383,38 @@ fn stretch_stereo(input: &[i16], out_frames: usize) -> Vec<i16> {
     out
 }
 
-fn poll_desktop(events: &mut sdl2::EventPump, machine: &mut Machine) -> Result<bool, String> {
+#[derive(Default)]
+struct DesktopMouse {
+    captured: bool,
+    buttons: u8,
+}
+
+impl DesktopMouse {
+    fn set_captured(&mut self, on: bool, machine: &mut Machine) {
+        if self.captured == on {
+            return;
+        }
+        self.captured = on;
+        let flag = if on {
+            sdl2::sys::SDL_bool::SDL_TRUE
+        } else {
+            sdl2::sys::SDL_bool::SDL_FALSE
+        };
+        unsafe {
+            sdl2::sys::SDL_SetRelativeMouseMode(flag);
+        }
+        if !on && self.buttons != 0 {
+            self.buttons = 0;
+            machine.mouse_buttons(0);
+        }
+    }
+}
+
+fn poll_desktop(
+    events: &mut sdl2::EventPump,
+    machine: &mut Machine,
+    mouse: &mut DesktopMouse,
+) -> Result<bool, String> {
     // rust-sdl2 0.37 panics on event numbers it does not know, including the
     // SDL3 window events that sdl2-compat reports. Read the queue directly.
     events.pump_events();
@@ -334,9 +426,52 @@ fn poll_desktop(events: &mut sdl2::EventPump, machine: &mut Machine) -> Result<b
         }
         let kind = unsafe { raw.type_ };
         if kind == sdl2::sys::SDL_EventType::SDL_QUIT as u32 {
+            mouse.set_captured(false, machine);
             return Ok(true);
         }
-        if kind != sdl2::sys::SDL_EventType::SDL_KEYDOWN as u32 && kind != sdl2::sys::SDL_EventType::SDL_KEYUP as u32 {
+        if kind == sdl2::sys::SDL_EventType::SDL_WINDOWEVENT as u32 {
+            let win = unsafe { raw.window };
+            if win.event == sdl2::sys::SDL_WindowEventID::SDL_WINDOWEVENT_FOCUS_LOST as u8 {
+                mouse.set_captured(false, machine);
+            }
+            continue;
+        }
+        if kind == sdl2::sys::SDL_EventType::SDL_MOUSEMOTION as u32 {
+            if mouse.captured {
+                let m = unsafe { raw.motion };
+                machine.mouse_move(m.xrel, m.yrel);
+            }
+            continue;
+        }
+        if kind == sdl2::sys::SDL_EventType::SDL_MOUSEBUTTONDOWN as u32
+            || kind == sdl2::sys::SDL_EventType::SDL_MOUSEBUTTONUP as u32
+        {
+            let b = unsafe { raw.button };
+            let down = kind == sdl2::sys::SDL_EventType::SDL_MOUSEBUTTONDOWN as u32;
+            if !mouse.captured {
+                if down && b.button == sdl2::sys::SDL_BUTTON_LEFT as u8 {
+                    mouse.set_captured(true, machine);
+                }
+                continue;
+            }
+            let bit = match b.button as u32 {
+                sdl2::sys::SDL_BUTTON_LEFT => 1,
+                sdl2::sys::SDL_BUTTON_RIGHT => 2,
+                _ => 0,
+            };
+            if bit != 0 {
+                if down {
+                    mouse.buttons |= bit;
+                } else {
+                    mouse.buttons &= !bit;
+                }
+                machine.mouse_buttons(mouse.buttons);
+            }
+            continue;
+        }
+        if kind != sdl2::sys::SDL_EventType::SDL_KEYDOWN as u32
+            && kind != sdl2::sys::SDL_EventType::SDL_KEYUP as u32
+        {
             continue;
         }
         let key = unsafe { raw.key };
@@ -345,7 +480,9 @@ fn poll_desktop(events: &mut sdl2::EventPump, machine: &mut Machine) -> Result<b
             if key.repeat != 0 {
                 continue;
             }
-            if let Some(scan) = desktop_key(code) {
+            if code == Keycode::Escape && mouse.captured {
+                mouse.set_captured(false, machine);
+            } else if let Some(scan) = desktop_key(code) {
                 machine.key(scan, true);
             } else if code == Keycode::Escape {
                 return Ok(true);

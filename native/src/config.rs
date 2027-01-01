@@ -16,6 +16,10 @@ struct File {
     floppy: Option<Vec<PathBuf>>,
     sasi: Option<Vec<PathBuf>>,
     scsi: Option<Vec<PathBuf>>,
+    kernel: Option<PathBuf>,
+    bootdev: Option<u32>,
+    clock: Option<u32>,
+    ram: Option<u32>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -35,6 +39,10 @@ pub struct Config {
     pub floppy: Vec<PathBuf>,
     pub sasi: Vec<PathBuf>,
     pub scsi: Vec<PathBuf>,
+    pub kernel: Option<PathBuf>,
+    pub bootdev: Option<u32>,
+    pub clock: Option<u32>,
+    pub ram: Option<u32>,
 }
 
 impl Config {
@@ -75,7 +83,21 @@ pub fn load(explicit: Option<&Path>) -> Result<Config, String> {
         floppy: resolve_all(base, file.floppy),
         sasi: resolve_all(base, file.sasi),
         scsi: resolve_all(base, file.scsi),
+        kernel: file.kernel.map(|p| resolve(base, p)),
+        bootdev: file.bootdev,
+        clock: file.clock,
+        ram: file.ram,
     };
+    if let Some(mhz) = config.clock
+        && !(1..=50).contains(&mhz)
+    {
+        return Err(format!("{}: clock must be 1-50 (MHz)", path.display()));
+    }
+    if let Some(mb) = config.ram
+        && !(1..=12).contains(&mb)
+    {
+        return Err(format!("{}: ram must be 1-12 (MB)", path.display()));
+    }
     if config.serve_port == Some(0) {
         return Err(format!("{}: serve.port must be 1-65535", path.display()));
     }
@@ -173,7 +195,31 @@ port = 9000
     fn rejects_unknown_keys_and_wrong_extensions() {
         let path = write("bad", "volume = 1\n");
         assert!(load(Some(&path)).is_err());
+        let path = write("bad-clock", "clock = 0\n");
+        assert!(load(Some(&path)).is_err());
+        let path = write("bad-ram", "ram = 64\n");
+        assert!(load(Some(&path)).is_err());
         let path = write("ext", "sasi = [\"disk.xdf\"]\n");
         assert!(load(Some(&path)).unwrap_err().contains(".hdf"));
+    }
+
+    #[test]
+    fn loads_kernel_clock_and_ram() {
+        let path = write(
+            "kernel",
+            r#"
+kernel = "netbsd-GENERIC"
+bootdev = 0xa1100204
+clock = 16
+ram = 12
+scsi = ["netbsd.hds"]
+"#,
+        );
+        let config = load(Some(&path)).unwrap();
+        let dir = path.parent().unwrap();
+        assert_eq!(config.kernel.as_deref(), Some(dir.join("netbsd-GENERIC").as_path()));
+        assert_eq!(config.bootdev, Some(0xa110_0204));
+        assert_eq!(config.clock, Some(16));
+        assert_eq!(config.ram, Some(12));
     }
 }
