@@ -25,11 +25,11 @@ function wsUrl(path) {
 }
 
 export class NetBridge {
-  constructor(url) {
+  constructor(url, onRx = null) {
     this.url = wsUrl(url);
+    this.onRx = onRx;
     this.ws = null;
     this.connected = false;
-    this.rxQueue = [];
     this.active = false;
     this.timer = 0;
     this.activityAt = 0;
@@ -49,7 +49,6 @@ export class NetBridge {
     this.active = false;
     clearTimeout(this.timer);
     this.timer = 0;
-    this.rxQueue.length = 0;
     if (this.ws) {
       const ws = this.ws;
       this.ws = null;
@@ -69,9 +68,8 @@ export class NetBridge {
         if (ev.data instanceof ArrayBuffer) {
           const frame = new Uint8Array(ev.data);
           if (frame.length >= 14 && frame.length <= 1536) {
-            if (this.rxQueue.length >= 64) this.rxQueue.shift();
-            this.rxQueue.push(frame);
             this.activityAt = performance.now() + 180;
+            this.onRx?.(frame);
           }
         }
       };
@@ -90,22 +88,10 @@ export class NetBridge {
     }
   }
 
-  /** Pumps outbound frames from WASM and delivers queued inbound frames into WASM. */
-  pump(x, stage, output) {
-    if (!this.active || !x?.x68k_net_pop_tx) return;
-    while (this.rxQueue.length > 0) {
-      const frame = this.rxQueue.shift();
-      stage(frame);
-      x.x68k_net_push_rx();
-    }
-    for (let i = 0; i < 16; i++) {
-      const n = x.x68k_net_pop_tx();
-      if (!n) break;
-      const frame = output(n);
-      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-        this.ws.send(frame);
-        this.activityAt = performance.now() + 180;
-      }
-    }
+  /** Sends an outbound Ethernet frame from the emulator over the WebSocket. */
+  sendTx(frame) {
+    if (!this.active || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    this.ws.send(frame);
+    this.activityAt = performance.now() + 180;
   }
 }

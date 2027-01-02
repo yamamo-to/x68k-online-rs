@@ -1,8 +1,9 @@
-// Bridges emulator core + media state to the save-states panel.
+// Bridges emulator worker + media state to the save-states panel.
 
 import { tr } from './i18n.js';
 import { store } from './store.js';
 import { digest } from './files.js';
+import { saveHdd } from './hdd.js';
 import { isBlankKey, blankDisk } from './media.js';
 import { el } from './ui.js';
 
@@ -15,11 +16,11 @@ const stateErrors = () => [
 ];
 
 /**
- * host: { core, stage, output, canvas, game, media, input, audio, draw, notify }
+ * host: { core, canvas, game, media, input, audio, notify }
  */
 export function createStateHost(host) {
   const { media, canvas } = host;
-  const { disks, mounted, mountedScsi, swapWait } = media;
+  const { disks, mounted, mountedScsi } = media;
   const game = host.game();
   const first = media.set.find((d) => !d.blank) ?? media.set[0] ?? disks[0];
   const hddKeys = () => [...mounted, ...mountedScsi].filter(Boolean).map((h) => h.key).join('+');
@@ -30,11 +31,11 @@ export function createStateHost(host) {
       : game ? `game:${game.id}` : first?.key ?? 'none',
     title: game?.title ?? ([...mounted, ...mountedScsi].find(Boolean) ?? first)?.name.replace(/\.[^.]+$/, '') ?? 'x68000',
     done: host.notify,
-    capture() {
-      media.flushDisks();
-      for (const d of [0, 1]) if (swapWait[d]) media.mount(d);
+    async capture() {
+      await media.flushDisks();
       const t = el('canvas', { width: 192, height: 144 });
       t.getContext('2d').drawImage(canvas, 0, 0, 192, 144);
+      const core = await host.core().saveState();
       return {
         meta: {
           game: game?.id ?? null,
@@ -43,7 +44,7 @@ export function createStateHost(host) {
           scsis: mountedScsi.map((h) => h && { key: h.key, name: h.name }),
           ...(mounted[0] && { hdd: { key: mounted[0].key, name: mounted[0].name } }),
         },
-        core: host.output(host.core().x68k_save_state()),
+        core,
         thumb: t.toDataURL('image/jpeg', 0.8),
       };
     },
@@ -66,18 +67,22 @@ export function createStateHost(host) {
             : tr('このステートを読み込むには、SCSI ディスクを外してください'));
         }
       }
-      const x = host.core();
-      host.stage(core);
-      const r = x.x68k_load_state();
-      if (r) throw new Error(stateErrors()[r]);
+      const res = await host.core().loadState(core);
+      if (res.err) throw new Error(stateErrors()[res.err]);
       host.input.clear();
       host.audio().flush();
-      const ops = [media.flushHdd()];
+      const ops = [];
+      for (const h of res.hdds) {
+        if (mounted[h.slot]) ops.push(saveHdd(mounted[h.slot], h.changes).catch(media.saveFailed));
+      }
+      for (const s of res.scsis) {
+        if (mountedScsi[s.id]) ops.push(saveHdd(mountedScsi[s.id], s.changes).catch(media.saveFailed));
+      }
       for (const d of [0, 1]) {
-        swapWait[d] = 0;
         disks[d] = null;
-        if (x.x68k_has_disk(d)) {
-          const bytes = host.output(x.x68k_export_disk(d, 0));
+        const fdd = res.fdds.find((f) => f.d === d);
+        if (fdd) {
+          const bytes = fdd.bytes;
           const info = meta.disks?.[d] ?? { key: `file:${await digest(bytes)}`, name: `disk${d}.xdf` };
           let disk = media.set.find((k) => k.key === info.key);
           if (!disk) {
@@ -94,7 +99,6 @@ export function createStateHost(host) {
         }
         media.showDrive(d);
       }
-      host.draw();
       await Promise.all(ops);
     },
   };

@@ -49,7 +49,7 @@ export async function openStates(host) {
   const fileName = (t) => `${host.title.replace(/[\\/:*?"<>|]/g, '_')}-${new Date(t - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-')}.x68state`;
 
   const capture = async () => {
-    const { meta, core, thumb } = host.capture();
+    const { meta, core, thumb } = await host.capture();
     const at = Date.now();
     return { at, thumb, data: await pack({ ...meta, at }, core) };
   };

@@ -17,6 +17,7 @@ import { createInput } from './input.js';
 import { createRoms } from './rom.js';
 import { createMedia } from './media.js';
 import { createStateHost } from './state-host.js';
+import { EmuClient } from './emu-client.js';
 import { NetBridge, localMac } from './net.js';
 import { $, closePanel, panelOpen } from './ui.js';
 
@@ -29,11 +30,9 @@ let gameIpl = null; // Per-game IPL ROM override (e.g. X68030 IPLROM30.DAT).
 let kernel = null; // Direct-boot ELF kernel bytes, if any.
 let kernelBootdev = 0;
 
-// Milliseconds per display frame spent running ahead while loading.
-const HURRY_MS = 10;
-let hurrying = false;
-let x, running = false, fast = false, last = 0, acc = 0, frames = 0, fpsAt = 0, holdUntil = 0, loading = false, frameMs = 0;
-const net = new NetBridge(config.netWs);
+let emu = null, running = false, fast = false, lastPaused = false, lastInputBusy = false;
+let last = 0, flushAt = 0, holdUntil = 0, loading = false;
+const net = new NetBridge(config.netWs, (frame) => emu?.netRx(frame));
 
 function status(text, error = false, hold = error) {
   $('status').textContent = text;
@@ -41,12 +40,6 @@ function status(text, error = false, hold = error) {
   holdUntil = hold ? performance.now() + 5000 : 0;
 }
 const notify = (text) => status(text, false, true);
-
-function stage(bytes) {
-  const ptr = x.x68k_alloc(bytes.length);
-  new Uint8Array(x.memory.buffer, ptr, bytes.length).set(bytes);
-}
-const output = (n) => new Uint8Array(x.memory.buffer, x.x68k_output(), n).slice();
 
 function label(kind, text, loaded) {
   const l = $('l-' + kind);
@@ -71,15 +64,12 @@ const roms = createRoms({
   refreshSetup,
   openLibrary,
   running: () => running,
-  stage,
-  core: () => x,
+  core: () => emu,
   fetchBytes,
 });
 
 const media = createMedia({
-  core: () => x,
-  stage,
-  output,
+  core: () => emu,
   running: () => running,
   game: () => game,
   label,
@@ -91,18 +81,15 @@ const media = createMedia({
 });
 
 const hud = createHud($('hud'), {
-  core: () => x,
   canvas,
   net,
   running: () => running,
   paused,
   fast: () => fast,
-  hurrying: () => hurrying,
-  frameMs: () => frameMs,
 });
 
 const input = createInput(canvas, {
-  core: () => x,
+  core: () => emu,
   running: () => running,
   paused,
   game: () => game,
@@ -115,7 +102,7 @@ function ready() {
 }
 
 function refreshSetup() {
-  const show = !!x && roms.ownRoms() && !running && $('library').hidden && !(config.bundled && roms.canStart());
+  const show = !!emu && roms.ownRoms() && !running && $('library').hidden && !(config.bundled && roms.canStart());
   $('setup').hidden = !show;
   // The guide and the help panel take ROMs; only the library needs these buttons.
   $('roms').hidden = !(roms.ownRoms() && !$('library').hidden && !(config.bundled && roms.canStart()));
@@ -147,25 +134,28 @@ function setGame(g) {
 
 /** Puts local files into drive `d` onward. */
 async function openFiles(d, list) {
-  if (!x || !list.length) return;
+  if (!emu || !list.length) return;
   try {
     const files = (await Promise.all([...list].map(async (f) => ({ name: f.name, bytes: await read(f) })))).sort(byName);
     const rest = await roms.take(files);
     if (!rest.length) return;
     const all = await media.expand(rest);
-    const good = all.filter((f) => !HDD_EXT.test(f.name) && !HDS_EXT.test(f.name) && media.supported(f.bytes));
+    const good = [];
+    for (const f of all) {
+      if (!HDD_EXT.test(f.name) && !HDS_EXT.test(f.name) && await media.supported(f.bytes)) good.push(f);
+    }
     const hard = all.filter(media.isHdd);
     const scsi = all.filter(media.isScsi);
     const bad = all.filter((f) => !good.includes(f) && !media.isHdd(f) && !media.isScsi(f));
     if (good.length || hard.length || scsi.length) {
-      media.flushDisks();
+      await media.flushDisks();
       const fresh = !running || d === 0;
       const added = [];
       for (const f of hard.slice(0, media.mounted.length)) added.push(await media.addHdd(f));
       const addedScsi = [];
       for (const f of scsi.slice(0, media.mountedScsi.length)) addedScsi.push(await media.addScsi(f));
       if (fresh && (game || !running)) {
-        for (const i of [0, 1]) media.eject(i);
+        for (const i of [0, 1]) await media.eject(i);
         media.set = [];
         const left = !!game;
         setGame(null);
@@ -194,12 +184,12 @@ async function openFiles(d, list) {
         if (!media.set.includes(disk)) media.set.push(disk);
         made.push(disk);
       }
-      made.slice(0, 2 - d).forEach((disk, i) => media.insert(d + i, disk));
+      for (const [i, disk] of made.slice(0, 2 - d).entries()) await media.insert(d + i, disk);
       if (fresh) await media.loadBlanks();
       hideLibrary();
       ready();
       if ((added.length || addedScsi.length) && running) {
-        start(true);
+        await start(true);
         notify(tr('{0} を接続して再起動しました', [...added, ...addedScsi].map((h) => h.name).join(', ')));
       }
       if (made.some((m) => m.savedAt) || added.some((h) => h.savedAt) || addedScsi.some((h) => h.savedAt)) notify(tr('前回保存したディスクを読み込みました'));
@@ -255,8 +245,9 @@ async function launch(g) {
     if (g.autoexec && files[0]) {
       files[0] = { ...files[0], bytes: patchFloppyAutoexec(files[0].bytes, g.autoexec) };
     }
-    const bad = files.find((f) => !media.supported(f.bytes));
-    if (bad) throw new Error(tr('{0} は対応していない形式です', bad.name));
+    for (const f of files) {
+      if (!await media.supported(f.bytes)) throw new Error(tr('{0} は対応していない形式です', f.name));
+    }
     await media.flushDisks();
     const prefix = `game:${g.id}`;
     const made = await Promise.all(files.map((f) => media.makeDisk(f, prefix)));
@@ -304,7 +295,7 @@ async function launch(g) {
     for (const d of [0, 1]) { media.disks[d] = bootHdd ? null : (media.set[d] ?? null); media.showDrive(d); }
     await media.loadBlanks();
     hideLibrary();
-    start(true);
+    await start(true);
     if (media.set.some((m) => m.savedAt) || attached?.savedAt || attachedScsi.some((h) => h?.savedAt)) {
       notify(tr('前回保存したディスクを読み込みました'));
     }
@@ -327,16 +318,8 @@ function syncAudio() {
   const on = running && !fast && !muted && !paused() && audio.active;
   if (on === audioOn) return;
   audioOn = on;
-  x.x68k_set_audio(on ? 1 : 0);
+  emu?.setAudio(on);
   if (!on) audio.flush();
-}
-
-function pumpAudio() {
-  if (!audioOn) return;
-  const n = x.x68k_audio_len();
-  if (!n) return;
-  audio.push(new Int16Array(x.memory.buffer, x.x68k_audio(), n).slice());
-  x.x68k_audio_clear();
 }
 
 function showSound() {
@@ -351,44 +334,36 @@ function showSound() {
 
 function setFast(on) {
   fast = on;
-  frames = 0;
-  fpsAt = performance.now();
+  emu?.setFast(fast);
   $('fast').setAttribute('aria-pressed', fast);
 }
 
 // `discard` skips saving when the caller has already saved or replaced the disks.
-function start(discard = false) {
-  if (!discard) media.flushDisks();
-  stage(gameIpl ?? roms.ipl()); x.x68k_load_rom(0);
-  stage(roms.cgrom()); x.x68k_load_rom(1);
+async function start(discard = false) {
+  if (!discard) await media.flushDisks();
   const now = new Date();
-  if (x.x68k_create(Math.floor(now.getTime() / 1000) - now.getTimezoneOffset() * 60) !== 0) {
-    status(tr('ROM を読み込めませんでした'), true);
+  const mac = kernel && net.configured ? localMac() : null;
+  const res = await emu.start({
+    ipl: gameIpl ?? roms.ipl(),
+    cgrom: roms.cgrom(),
+    unixTime: Math.floor(now.getTime() / 1000) - now.getTimezoneOffset() * 60,
+    cpu: game?.cpu ?? 0,
+    ram: game?.ram ?? 0,
+    clock: game?.clock ?? 0,
+    fastLoad: media.fastLoad(),
+    disks: media.disks.map((d) => d?.bytes ?? null),
+    hdds: media.hddStartList(),
+    scsis: media.scsiStartList(),
+    kernel,
+    bootdev: kernelBootdev,
+    mac,
+  });
+  if (!res.ok) {
+    status(res.error === 'kernel' ? tr('カーネルを起動できませんでした') : tr('ROM を読み込めませんでした'), true);
     return;
   }
-  if (game?.cpu === 68030) x.x68k_set_cpu_68030(1);
-  if (game?.ram) x.x68k_set_ram_mb(game.ram);
-  if (game?.clock) x.x68k_set_clock_mhz(game.clock);
-  x.x68k_set_fast_load(media.fastLoad() ? 1 : 0);
-  media.disks.forEach((disk, d) => { media.swapWait[d] = 0; if (disk) media.mount(d); });
-  media.mountHdd();
-  media.mountScsi();
-  if (kernel) {
-    stage(kernel);
-    if (!x.x68k_boot_kernel(kernelBootdev, 0)) {
-      status(tr('カーネルを起動できませんでした'), true);
-      return;
-    }
-    if (net.configured && x.x68k_net_set_mac) {
-      const [b0, b1, b2, b3, b4, b5] = localMac();
-      x.x68k_net_set_mac(b0, b1, b2, b3, b4, b5);
-      net.start();
-    } else {
-      net.stop();
-    }
-  } else {
-    net.stop();
-  }
+  if (mac) net.start();
+  else net.stop();
   input.clear();
   setFast(false);
   audioOn = false;
@@ -401,9 +376,11 @@ function start(discard = false) {
   canvas.focus();
   if (!running) {
     running = true;
+    lastPaused = false;
+    emu.setPaused(false);
     refreshSetup();
     canvas.focus();
-    last = fpsAt = performance.now();
+    last = flushAt = performance.now();
     requestAnimationFrame(tick);
   }
 }
@@ -414,79 +391,43 @@ function layout() {
   canvas.style.setProperty('--ratio', mode === 'native' ? canvas.width / canvas.height : 4 / 3);
 }
 
-function draw() {
-  const w = x.x68k_width(), h = x.x68k_height();
-  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; layout(); }
-  const px = new Uint8ClampedArray(x.memory.buffer, x.x68k_framebuffer(), w * h * 4);
-  ctx.putImageData(new ImageData(px, w, h), 0, 0);
+function drawFrame(buf, w, h, stats) {
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+    layout();
+  }
+  ctx.putImageData(new ImageData(new Uint8ClampedArray(buf), w, h), 0, 0);
+  emu.recycle(buf);
+  hud.update(performance.now(), false, stats);
 }
-
-function runFrame(render) {
-  media.tickSwap();
-  x.x68k_set_render(render ? 1 : 0);
-  x.x68k_run_frame();
-  input.mouse.frame();
-  frames++;
-  hud.onFrame();
-}
-
-// Held input keeps the normal pace, so that key repeat is not sped up.
-const hurry = () => !!x.x68k_hurrying() && !input.isBusy();
 
 function tick(t) {
   requestAnimationFrame(tick);
   syncAudio();
-  if (paused()) { last = fpsAt = t; frames = 0; acc = 0; hud.hide(t); return; }
+  const isPaused = paused();
+  if (isPaused !== lastPaused) {
+    lastPaused = isPaused;
+    emu.setPaused(isPaused);
+  }
+  if (isPaused) {
+    last = flushAt = t;
+    hud.hide(t);
+    return;
+  }
   const dt = Math.min(Math.max((t - last) / 1000, 0), 0.1);
-  acc = Math.min(acc + dt, 0.1);
   last = t;
   input.poll(dt);
-  let ran = false;
-  if (fast) {
-    const until = performance.now() + 12;
-    while (performance.now() < until) runFrame(false);
-    runFrame(true);
-    acc = 0;
-    ran = true;
-  } else if (hurry()) {
-    // Loading in silence: run ahead.
-    const until = performance.now() + HURRY_MS;
-    x.x68k_audio_clear();
-    do {
-      media.tickSwap();
-      x.x68k_skip_frame();
-      input.mouse.frame();
-    } while (performance.now() < until && hurry());
-    acc = 0;
-    ran = true;
-  } else {
-    const budget = performance.now() + 16;
-    for (let step = x.x68k_frame_seconds(); acc >= step; step = x.x68k_frame_seconds()) {
-      acc -= step;
-      const more = acc >= step && performance.now() + frameMs < budget;
-      const t0 = performance.now();
-      runFrame(!more);
-      frameMs = frameMs ? frameMs * 0.8 + (performance.now() - t0) * 0.2 : performance.now() - t0;
-      ran = true;
-      if (!more) {
-        if (acc >= step) acc = 0;
-        break;
-      }
-    }
+  input.mouse.frame();
+  input.resetTapped();
+  const busy = input.isBusy();
+  if (busy !== lastInputBusy) {
+    lastInputBusy = busy;
+    emu.setInputBusy(busy);
   }
-  if (ran) { input.resetTapped(); pumpAudio(); net.pump(x, stage, output); draw(); }
-  hud.update(t);
-  const now = !fast && hurry();
-  if (now !== hurrying) {
-    hurrying = now;
-    frames = 0;
-    fpsAt = t;
-    hud.update(t, true);
-  }
-  if (t - fpsAt >= 1000) {
+  if (t - flushAt >= 1000) {
     if (t >= holdUntil) status('');
-    frames = 0;
-    fpsAt = t;
+    flushAt = t;
     media.flushDisks();
   }
 }
@@ -524,7 +465,13 @@ canvas.addEventListener('keydown', input.press);
 canvas.addEventListener('keyup', input.release);
 canvas.addEventListener('blur', input.releaseAll);
 $('start').onclick = () => start();
-$('reset').onclick = () => { if (kernel) { start(); return; } input.clear(); x.x68k_reset(); x.x68k_audio_clear(); audio.flush(); canvas.focus(); };
+$('reset').onclick = async () => {
+  if (kernel) { start(); return; }
+  input.clear();
+  await emu.reset();
+  audio.flush();
+  canvas.focus();
+};
 $('fast').onclick = () => { setFast(!fast); syncAudio(); canvas.focus(); };
 $('open-library').onclick = () => ($('library').hidden ? openLibrary() : hideLibrary());
 $('close-library').onclick = hideLibrary;
@@ -532,15 +479,12 @@ $('library').addEventListener('keydown', (e) => { if (e.code === 'Escape' && run
 
 const panel = (id, open) => { $(id).onclick = () => { input.releaseAll(); open(); }; };
 panel('open-states', () => openStates(createStateHost({
-  core: () => x,
-  stage,
-  output,
+  core: () => emu,
   canvas,
   game: () => game,
   media,
   input,
   audio: () => audio,
-  draw,
   notify,
 })));
 panel('open-disks', () => media.openDisks());
@@ -634,7 +578,7 @@ for (const kind of Object.keys(roms.sizes)) {
 }
 
 function relabel() {
-  if (!x) status(tr('読み込み中…'));
+  if (!emu) status(tr('読み込み中…'));
   $('lang').textContent = lang === 'ja' ? 'English' : '日本語';
   $('lang').lang = lang === 'ja' ? 'en' : 'ja';
   $('start').textContent = running ? tr('再起動') : tr('起動');
@@ -647,7 +591,7 @@ function relabel() {
   roms.showFont();
   showFullscreen();
   input.hint();
-  if (x) ready();
+  if (emu) ready();
   if (running) holdUntil = 0;
   if (running) status('');
   if (!$('library').hidden) openLibrary();
@@ -691,8 +635,14 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) media
 // ---- Boot ----
 
 try {
-  ({ instance: { exports: x } } = await WebAssembly.instantiate(await fetchBytes(new URL('./x68k.wasm', import.meta.url).href), {}));
-  audio = new AudioOut(x.x68k_sample_rate());
+  emu = new EmuClient({
+    onFrame: drawFrame,
+    onStats: (stats) => hud.update(performance.now(), false, stats),
+    onAudio: (samples) => { if (audioOn) audio?.push(samples); },
+    onNetTx: (frame) => net.sendTx(frame),
+  });
+  await emu.init();
+  audio = new AudioOut(emu.sampleRate);
   showSound();
   ready();
   await media.init();
@@ -714,7 +664,7 @@ try {
     else if (!config.home || !roms.canStart()) await openLibrary();
   } else if (config.media && !config.bundled) {
     const b = await fetchBytes(`${config.media}disk.xdf`).catch(() => null);
-    if (b && media.supported(b)) await openFiles(0, [new File([b], 'disk.xdf')]);
+    if (b && await media.supported(b)) await openFiles(0, [new File([b], 'disk.xdf')]);
   }
 } catch (err) {
   status(tr('WebAssembly を読み込めませんでした: {0}', err.message), true);

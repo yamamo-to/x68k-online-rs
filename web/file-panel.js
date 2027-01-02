@@ -54,7 +54,7 @@ export async function openFileExchange(host, selectedId = null, pathParts = [], 
       openFileExchange(host, active?.id ?? null, pathParts, msg, true);
       return;
     }
-    host.mountTransfer(floppy);
+    await host.mountTransfer(floppy);
     openFileExchange(host, 'fdd:1', [], tr('ドライブ 1 に {0} 件のファイルを入れました（再起動不要）', incoming.length), false);
   };
 
@@ -82,8 +82,8 @@ export async function openFileExchange(host, selectedId = null, pathParts = [], 
       button(tr('更新'), () => openFileExchange(host, active.id, pathParts)),
     ];
     if (host.hasTransfer()) {
-      controls.push(button(tr('ドライブ 1 を空にする'), () => {
-        host.clearTransfer();
+      controls.push(button(tr('ドライブ 1 を空にする'), async () => {
+        await host.clearTransfer();
         openFileExchange(host, null, []);
       }));
     }

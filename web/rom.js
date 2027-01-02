@@ -101,8 +101,7 @@ export function createRoms(host) {
       showFont();
       host.ready();
       if (host.running()) {
-        host.stage(b);
-        host.core().x68k_set_font();
+        host.core().setFont(b);
         host.notify(tr('これから描かれる文字に反映されます'));
       }
     }, host.running());

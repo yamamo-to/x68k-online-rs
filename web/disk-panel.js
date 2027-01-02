@@ -74,8 +74,8 @@ export function openDisksPanel(host, message) {
       el('strong', {}, disk.from?.label ? `${disk.from.label} (${disk.name})` : disk.name),
       el('small', {}, [at >= 0 ? tr('ドライブ {0} に挿入中', at) : tr('未挿入'), disk.savedAt ? tr('{0} に保存', when(disk.savedAt)) : tr('書き込みなし')].join(tr('　／　'))),
       el('div', { className: 'row' },
-        ...[0, 1].map((d) => button(tr('ドライブ {0} へ', d), () => { host.insert(d, disk); closePanel(); }, { disabled: at === d })),
-        at >= 0 ? button(tr('取り出す'), () => { host.eject(at); reopen(); }) : null,
+        ...[0, 1].map((d) => button(tr('ドライブ {0} へ', d), async () => { await host.insert(d, disk); closePanel(); }, { disabled: at === d })),
+        at >= 0 ? button(tr('取り出す'), async () => { await host.eject(at); reopen(); }) : null,
         button(tr('書き出す'), () => download(disk.bytes, disk.name), { title: tr('ディスクイメージをファイルに保存') }),
         disk.blank ? confirmButton(tr('削除'), tr('本当に削除する'), () => host.deleteBlank(disk)) : null));
   });

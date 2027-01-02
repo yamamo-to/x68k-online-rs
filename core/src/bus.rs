@@ -497,50 +497,72 @@ impl Bus {
         }
     }
 
-    #[inline]
-    fn rd(&mut self, adr: u32, n: u32) -> u32 {
-        if self.addr_32bit && adr >= 0x0100_0000 {
-            let off = (adr - 0x0100_0000) as usize;
-            if off + n as usize <= self.ext_ram.len() {
-                return (0..n as usize).fold(0, |v, i| (v << 8) | self.ext_ram[off + i] as u32);
-            }
-            self.bus_err(1);
-            return 0;
-        }
-        let a = adr & 0xffffff;
-        if (8..self.ram_end - 4).contains(&a) {
-            let s = &self.ram[a as usize..a as usize + 4];
-            return u32::from_be_bytes([s[0], s[1], s[2], s[3]]) >> (32 - 8 * n);
-        }
-        (0..n).fold(0, |v, i| (v << 8) | self.rd8(a + i) as u32)
+    #[cold]
+    #[inline(never)]
+    fn try_rd8_slow(&mut self, a: u32) -> Result<u8, BusFault> {
+        self.fault = 0;
+        let v = self.rd8(a);
+        self.check(1, a)?;
+        Ok(v)
     }
 
-    #[inline]
-    fn wr(&mut self, adr: u32, n: u32, v: u32) {
-        if self.addr_32bit && adr >= 0x0100_0000 {
-            let off = (adr - 0x0100_0000) as usize;
-            if off + n as usize <= self.ext_ram.len() {
-                for i in 0..n {
-                    self.ext_ram[off + i as usize] = (v >> (8 * (n - 1 - i))) as u8;
-                }
-            } else {
-                self.bus_err(2);
-            }
-            return;
+    #[cold]
+    #[inline(never)]
+    fn try_rd16_slow(&mut self, a: u32) -> Result<u16, BusFault> {
+        self.fault = 0;
+        let m = a & 0xffffff;
+        let hi = self.rd8(m) as u16;
+        let lo = self.rd8(m + 1) as u16;
+        self.check(1, a)?;
+        Ok((hi << 8) | lo)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn try_rd32_slow(&mut self, a: u32) -> Result<u32, BusFault> {
+        self.fault = 0;
+        let m = a & 0xffffff;
+        let b0 = self.rd8(m) as u32;
+        let b1 = self.rd8(m + 1) as u32;
+        let b2 = self.rd8(m + 2) as u32;
+        let b3 = self.rd8(m + 3) as u32;
+        self.check(1, a)?;
+        Ok((b0 << 24) | (b1 << 16) | (b2 << 8) | b3)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn try_wr8_slow(&mut self, a: u32, v: u8) -> Result<(), BusFault> {
+        self.fault = 0;
+        self.wr8(a, v);
+        self.check(2, a)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn try_wr16_slow(&mut self, a: u32, v: u16) -> Result<(), BusFault> {
+        self.fault = 0;
+        let m = a & 0xffffff;
+        self.wr8(m, (v >> 8) as u8);
+        if self.fault & 7 == 0 {
+            self.wr8(m + 1, v as u8);
         }
-        let a = adr & 0xffffff;
-        if a < self.ram_end - 4 {
-            for i in 0..n {
-                self.ram[(a + i) as usize] = (v >> (8 * (n - 1 - i))) as u8;
-            }
-            return;
-        }
-        self.wr8(a, (v >> (8 * (n - 1))) as u8);
-        for i in 1..n {
+        self.check(2, a)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn try_wr32_slow(&mut self, a: u32, v: u32) -> Result<(), BusFault> {
+        self.fault = 0;
+        let m = a & 0xffffff;
+        let b = v.to_be_bytes();
+        self.wr8(m, b[0]);
+        for (i, &byte) in b[1..].iter().enumerate() {
             if self.fault & 7 == 0 {
-                self.wr8(a + i, (v >> (8 * (n - 1 - i))) as u8);
+                self.wr8(m + 1 + i as u32, byte);
             }
         }
+        self.check(2, a)
     }
 
     #[inline]
@@ -553,21 +575,6 @@ impl Bus {
             });
         }
         Ok(())
-    }
-
-    #[inline]
-    fn try_rd(&mut self, a: u32, n: u32) -> Result<u32, BusFault> {
-        self.fault = 0;
-        let v = self.rd(a, n);
-        self.check(1, a)?;
-        Ok(v)
-    }
-
-    #[inline]
-    fn try_wr(&mut self, a: u32, n: u32, v: u32) -> Result<(), BusFault> {
-        self.fault = 0;
-        self.wr(a, n, v);
-        self.check(2, a)
     }
 
     pub fn set_ram_size(&mut self, size: u32) {
@@ -584,39 +591,121 @@ impl AddressBus for Bus {
         self.rd8(a)
     }
     fn read_word(&mut self, a: u32) -> u16 {
-        self.rd(a, 2) as u16
+        self.try_read_word(a).unwrap_or(0)
     }
     fn read_long(&mut self, a: u32) -> u32 {
-        self.rd(a, 4)
+        self.try_read_long(a).unwrap_or(0)
     }
     fn write_byte(&mut self, a: u32, v: u8) {
-        self.wr(a, 1, v as u32)
+        self.wr8(a, v)
     }
     fn write_word(&mut self, a: u32, v: u16) {
-        self.wr(a, 2, v as u32)
+        let _ = self.try_write_word(a, v);
     }
     fn write_long(&mut self, a: u32, v: u32) {
-        self.wr(a, 4, v)
+        let _ = self.try_write_long(a, v);
     }
     fn try_read_byte(&mut self, a: u32) -> Result<u8, BusFault> {
-        self.try_rd(a, 1).map(|v| v as u8)
+        if self.addr_32bit && a >= 0x0100_0000 {
+            return self
+                .ext_ram
+                .get((a - 0x0100_0000) as usize)
+                .copied()
+                .ok_or(BusFault { kind: BusFaultKind::BusError, address: a });
+        }
+        let m = a & 0xffffff;
+        if m >= 8 && m < self.ram_end {
+            return Ok(self.ram[m as usize]);
+        }
+        self.try_rd8_slow(a)
     }
     fn try_read_word(&mut self, a: u32) -> Result<u16, BusFault> {
-        self.try_rd(a, 2).map(|v| v as u16)
+        if self.addr_32bit && a >= 0x0100_0000 {
+            let off = (a - 0x0100_0000) as usize;
+            return self
+                .ext_ram
+                .get(off..off + 2)
+                .map(|s| u16::from_be_bytes([s[0], s[1]]))
+                .ok_or(BusFault { kind: BusFaultKind::BusError, address: a });
+        }
+        let m = a & 0xffffff;
+        if m >= 8 && m + 2 <= self.ram_end {
+            let off = m as usize;
+            return Ok(u16::from_be_bytes([self.ram[off], self.ram[off + 1]]));
+        }
+        self.try_rd16_slow(a)
     }
     fn try_read_long(&mut self, a: u32) -> Result<u32, BusFault> {
-        // px68k drops bus errors on long reads, but the IPL relies on one
-        // when it probes for a ROM boot device with no disk inserted.
-        self.try_rd(a, 4)
+        if self.addr_32bit && a >= 0x0100_0000 {
+            let off = (a - 0x0100_0000) as usize;
+            return self
+                .ext_ram
+                .get(off..off + 4)
+                .map(|s| u32::from_be_bytes([s[0], s[1], s[2], s[3]]))
+                .ok_or(BusFault { kind: BusFaultKind::BusError, address: a });
+        }
+        let m = a & 0xffffff;
+        if m >= 8 && m + 4 <= self.ram_end {
+            let off = m as usize;
+            return Ok(u32::from_be_bytes([
+                self.ram[off],
+                self.ram[off + 1],
+                self.ram[off + 2],
+                self.ram[off + 3],
+            ]));
+        }
+        self.try_rd32_slow(a)
     }
     fn try_write_byte(&mut self, a: u32, v: u8) -> Result<(), BusFault> {
-        self.try_wr(a, 1, v as u32)
+        if self.addr_32bit && a >= 0x0100_0000 {
+            if let Some(dst) = self.ext_ram.get_mut((a - 0x0100_0000) as usize) {
+                *dst = v;
+                return Ok(());
+            }
+            return Err(BusFault { kind: BusFaultKind::BusError, address: a });
+        }
+        let m = a & 0xffffff;
+        if m < self.ram_end {
+            self.ram[m as usize] = v;
+            return Ok(());
+        }
+        self.try_wr8_slow(a, v)
     }
     fn try_write_word(&mut self, a: u32, v: u16) -> Result<(), BusFault> {
-        self.try_wr(a, 2, v as u32)
+        if self.addr_32bit && a >= 0x0100_0000 {
+            let off = (a - 0x0100_0000) as usize;
+            if let Some(dst) = self.ext_ram.get_mut(off..off + 2) {
+                dst.copy_from_slice(&v.to_be_bytes());
+                return Ok(());
+            }
+            return Err(BusFault { kind: BusFaultKind::BusError, address: a });
+        }
+        let m = a & 0xffffff;
+        if m + 2 <= self.ram_end {
+            let off = m as usize;
+            let b = v.to_be_bytes();
+            self.ram[off] = b[0];
+            self.ram[off + 1] = b[1];
+            return Ok(());
+        }
+        self.try_wr16_slow(a, v)
     }
     fn try_write_long(&mut self, a: u32, v: u32) -> Result<(), BusFault> {
-        self.try_wr(a, 4, v)
+        if self.addr_32bit && a >= 0x0100_0000 {
+            let off = (a - 0x0100_0000) as usize;
+            if let Some(dst) = self.ext_ram.get_mut(off..off + 4) {
+                dst.copy_from_slice(&v.to_be_bytes());
+                return Ok(());
+            }
+            return Err(BusFault { kind: BusFaultKind::BusError, address: a });
+        }
+        let m = a & 0xffffff;
+        if m + 4 <= self.ram_end {
+            let off = m as usize;
+            self.ram[off..off + 4].copy_from_slice(&v.to_be_bytes());
+            return Ok(());
+        }
+        self.try_wr32_slow(a, v)
     }
 
     fn interrupt_acknowledge(&mut self, level: u8) -> u32 {
