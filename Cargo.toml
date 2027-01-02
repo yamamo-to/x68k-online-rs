@@ -12,4 +12,4 @@ panic = "abort"
 opt-level = 2
 
 [patch.crates-io]
-m68k = { git = "https://github.com/yamamo-to/m68k-rs", rev = "a94cd2a63f724e89993caaba21ca51f30b1f830e" }
+m68k = { git = "https://github.com/benletchford/m68k-rs", rev = "11eb51a18b2d2aae7ccfdd46e7044598d274f774" }

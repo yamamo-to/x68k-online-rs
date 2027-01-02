@@ -60,7 +60,7 @@ checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 [[package]]
 name = "m68k"
 version = "0.20.1"
-source = "git+https://github.com/yamamo-to/m68k-rs?rev=a94cd2a63f724e89993caaba21ca51f30b1f830e#a94cd2a63f724e89993caaba21ca51f30b1f830e"
+source = "git+https://github.com/benletchford/m68k-rs?rev=11eb51a18b2d2aae7ccfdd46e7044598d274f774#11eb51a18b2d2aae7ccfdd46e7044598d274f774"
 dependencies = [
  "serde",
  "serde-big-array",
