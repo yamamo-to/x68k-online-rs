@@ -120,14 +120,18 @@ function refreshSetup() {
 
 // ---- Library & file loading ----
 
-function setGame(g) {
-  game = g;
+function syncUrl(g) {
   document.title = g ? `${g.title} - x68k-online-rs` : 'x68k-online-rs';
   const url = new URL(location.href);
   url.searchParams.delete('game');
   if (g) url.searchParams.set('run', g.id);
   else url.searchParams.delete('run');
   history.replaceState(null, '', url);
+}
+
+function setGame(g) {
+  game = g;
+  syncUrl(g);
   input.mouse.release();
   input.setMouse(modeFor(g));
 }
@@ -439,6 +443,7 @@ async function openLibrary() {
   input.mouse.release();
   await media.flushDisks();
   if (config.home && roms.canStart()) { location.href = config.home; return; }
+  syncUrl(null);
   $('library-note').textContent = config.bundled && roms.canStart()
     ? tr('Rust と WebAssembly で作った、ブラウザで動く X68000 エミュレータです。選ぶとすぐに起動します。')
     : roms.canStart()
@@ -458,7 +463,10 @@ async function openLibrary() {
 function hideLibrary() {
   $('library').hidden = true;
   refreshSetup();
-  if (running) canvas.focus();
+  if (running) {
+    syncUrl(game);
+    canvas.focus();
+  }
 }
 
 canvas.addEventListener('keydown', input.press);
