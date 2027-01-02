@@ -186,6 +186,7 @@ export const EN = {
   "X68000 本体": "X68000 unit",
   "閉じる": "Close",
   "操作": "Controls",
+  "エミュレータ": "Emulator",
   "キーをジョイスティックに": "Keys as joystick",
   "パフォーマンス表示": "Performance HUD",
   "ファイル": "Files",

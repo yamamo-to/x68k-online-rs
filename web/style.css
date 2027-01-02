@@ -26,7 +26,9 @@ label.toggle { font-size: 13px; display: flex; gap: 5px; align-items: center; cu
 #status { font-size: 12px; color: #c7d4d0; }
 #status:empty { display: none; }
 #status.error, .error { color: #f88 !important; }
-main { position: relative; flex: 1; display: flex; gap: 16px; align-items: stretch; justify-content: center; min-height: 0; padding: 12px; }
+main { position: relative; flex: 1; display: flex; gap: 18px; align-items: stretch; justify-content: center; min-height: 0; padding: 12px; }
+body.sidebar-ui:not(:has(#roms:not([hidden]))) header { display: none; }
+main:has(#sidebar:not([hidden])) { width: min(100%, calc((100dvh - 48px) * 4 / 3 + 290px)); margin: 0 auto; box-sizing: border-box; }
 #monitor { position: relative; flex: 1; min-width: 0; min-height: 0; display: grid; place-items: center; container-type: size; }
 body.dragging main { outline: 2px dashed var(--accent); outline-offset: -6px; }
 #screen-wrap { position: relative; --ratio: calc(4 / 3); width: min(100cqw, calc(100cqh * var(--ratio))); aspect-ratio: var(--ratio); }
@@ -47,15 +49,22 @@ body.dragging main { outline: 2px dashed var(--accent); outline-offset: -6px; }
 :fullscreen #hud, :-webkit-full-screen #hud { top: 10px; right: 10px; }
 footer { padding: 6px 14px; font-size: 12px; color: #999; text-align: center; min-height: 16px; }
 footer:has(#status:not(:empty)) #hint { display: none; }
-:fullscreen header, :fullscreen footer, :fullscreen #chassis,
-:-webkit-full-screen header, :-webkit-full-screen footer, :-webkit-full-screen #chassis { display: none; }
+:fullscreen header, :fullscreen footer, :fullscreen #chassis, :fullscreen #side-top,
+:-webkit-full-screen header, :-webkit-full-screen footer, :-webkit-full-screen #chassis, :-webkit-full-screen #side-top { display: none; }
+:fullscreen #sidebar, :-webkit-full-screen #sidebar { display: contents; }
 :fullscreen #dock, :-webkit-full-screen #dock {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
   z-index: 3;
+  padding: 8px 14px;
+  border-radius: 0;
   background: rgba(34, 36, 40, .92);
+  border: none;
   border-top: 1px solid rgba(255, 255, 255, .12);
   transform: translateY(100%);
   opacity: 0;
@@ -167,6 +176,100 @@ pre.doc { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; ove
 .actions + .note { margin-top: 8px; }
 .setting-row { min-height: 30px; }
 .setting-row select { min-width: 170px; }
+
+/* ---- Right Sidebar (Emulator Controls + X68000 Unit) ---- */
+#sidebar {
+  flex: none;
+  width: 264px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+}
+#side-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 2px 0;
+}
+#side-top h1 {
+  font-size: 14px;
+  margin: 0;
+  white-space: nowrap;
+}
+#side-top #open-library {
+  padding: 4px 10px;
+  font-size: 12px;
+  border-color: var(--accent);
+  background: #243b35;
+}
+#side-top #open-library:hover { background: #2d4c44; }
+.dock-title { display: none; }
+#sidebar #dock {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  background: #1e2026;
+  border: 2px solid #3c424f;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
+}
+#sidebar #dock .dock-title {
+  display: block;
+  grid-column: 1 / -1;
+  font: 700 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: .08em;
+  color: #9bb8b0;
+  padding: 0 2px 6px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid #323640;
+}
+:fullscreen #sidebar #dock .dock-title,
+:-webkit-full-screen #sidebar #dock #side-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 2px 0;
+}
+#side-top h1 {
+  font-size: 14px;
+  margin: 0;
+  white-space: nowrap;
+}
+#side-top #open-library {
+  padding: 4px 10px;
+  font-size: 12px;
+  border-color: var(--accent);
+  background: #243b35;
+}
+#side-top #open-library:hover { background: #2d4c44; }
+.dock-title { display: none; }
+#sidebar #dock button {
+  padding: 5px 6px;
+  font-size: 12px;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#sidebar #dock .toggle,
+#sidebar #dock .sound {
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  padding: 2px 2px;
+}
+#sidebar #dock .toggle {
+  justify-content: flex-start;
+  font-size: 12px;
+}
+#sidebar #dock .sound input {
+  flex: 1;
+  width: auto;
+}
 
 /* ---- X68000 Twin-Tower Illustrated Front Panel ---- */
 #chassis, #chassis * { box-sizing: border-box; }
@@ -306,47 +409,56 @@ pre.doc { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; ove
   font: 700 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
   color: #9ba3b0;
 }
-/* Vertical 5.25" floppy slot button */
+/* Vertical 5.25" floppy slot button (clean slit, filename in tooltip) */
 .fdd-label {
   position: relative;
   flex: 1;
   width: 100%;
   max-width: none;
-  padding: 6px 2px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
-  font-size: 10px;
-  font-weight: 600;
-  color: #cfd5df;
+  padding: 0;
+  font-size: 0;
+  color: transparent;
   background: #14171c;
   border: 2px solid #101216;
   border-radius: 4px;
   box-shadow: inset 0 0 0 2px #272b34;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 .fdd-label::before {
   content: "";
   position: absolute;
-  top: 10px;
-  bottom: 10px;
+  top: 12px;
+  bottom: 12px;
   left: 50%;
-  width: 4px;
+  width: 5px;
   transform: translateX(-50%);
   border-radius: 2px;
   background: #07080a;
-  z-index: 0;
+  box-shadow: 0 0 0 1px #20242c;
+}
+.fdd-label::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 16px;
+  height: 22px;
+  transform: translate(-50%, -50%);
+  border-radius: 3px;
+  background: #1c2028;
+  border: 1.5px solid #101216;
 }
 .fdd-label.loaded {
   border-color: var(--accent);
-  background: #192b26;
-  color: #d8f8ee;
+  background: #172622;
 }
 .fdd-label.loaded::before {
-  background: rgba(85, 170, 153, .45);
+  background: var(--accent);
+  box-shadow: 0 0 6px rgba(85, 170, 153, .7);
+}
+.fdd-label.loaded::after {
+  background: #2b5449;
+  border-color: var(--accent);
 }
 .fdd-label:hover {
   border-color: #8cc9b8;
@@ -370,11 +482,14 @@ pre.doc { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; ove
 #header-hw .c-btn:hover:not(:disabled), #header-hw .c-eject:hover:not(:disabled) { border-color: #7a7e88; background: #2e3036; }
 #header-hw .c-hdd { border-color: var(--accent); }
 #header-hw .fdd-label { flex: none; width: auto; max-width: 220px; writing-mode: horizontal-tb; padding: 5px 12px; font-size: 13px; font-weight: normal; border: 1px solid var(--line); border-radius: 4px; background: #2e3036; box-shadow: none; color: inherit; }
-#header-hw .fdd-label::before { display: none; }
+#header-hw .fdd-label::before, #header-hw .fdd-label::after { display: none; }
 #header-hw .fdd-label.loaded { border-color: var(--accent); }
 
 @media (max-width: 860px) {
   main { flex-direction: column; gap: 8px; padding: 8px; }
+  #sidebar { width: 100%; overflow: visible; gap: 8px; }
+  #sidebar #dock { display: flex; flex-wrap: wrap; justify-content: center; border-radius: 8px; padding: 6px 8px; }
+  #sidebar #dock .sound input { width: 90px; flex: none; }
   #chassis {
     width: 100%;
     height: auto;
@@ -401,7 +516,7 @@ pre.doc { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; ove
   .fdd-pair { grid-template-columns: 1fr; gap: 6px; }
   .fdd-bay { flex-direction: row; align-items: center; padding: 0; }
   .fdd-head { width: auto; gap: 4px; }
-  .fdd-label { writing-mode: horizontal-tb; padding: 5px 8px; }
-  .fdd-label::before { display: none; }
+  .fdd-label { writing-mode: horizontal-tb; padding: 5px 8px; font-size: 11px; color: #cfd5df; }
+  .fdd-label::before, .fdd-label::after { display: none; }
   .c-eject { width: auto; flex: none; padding: 5px 8px; }
 }

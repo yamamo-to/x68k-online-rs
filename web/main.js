@@ -36,7 +36,7 @@ let last = 0, flushAt = 0, holdUntil = 0, loading = false;
 let ledFddUntil = 0, ledHddUntil = 0;
 let keyjoy = localStorage.getItem('x68k-rs-keyjoy') === '1';
 let hudEnabled = localStorage.getItem('x68k-rs-hud') === '1';
-let chassisEnabled = localStorage.getItem('x68k-rs-chassis') !== '0';
+let chassisEnabled = localStorage.getItem('x68k-rs-chassis') === '1';
 let aspect = pref('aspect', '4:3');
 if (!['4:3', 'native', 'stretch'].includes(aspect)) aspect = '4:3';
 let hwCpu = Number(pref('cpu', 0)) || 0;
@@ -554,22 +554,32 @@ panel('open-files', () => openFileExchange(media.fileHost()));
 panel('hdd', () => media.openDisks());
 function applyChassisMode(on) {
   const hw = $('header-hw');
+  const sidebar = $('sidebar');
+  const sideTop = $('side-top');
   const chassis = $('chassis');
-  if (!hw || !chassis) return;
+  const dock = $('dock');
+  const title = document.querySelector('h1');
+  const libBtn = $('open-library');
+  if (!hw || !sidebar || !sideTop || !chassis || !dock) return;
+  document.body.classList.toggle('sidebar-ui', on);
   if (on) {
     const btns = chassis.querySelector('.tower-btns');
     btns.append($('start'), $('reset'), $('hdd'));
     const bays = chassis.querySelectorAll('.fdd-bay');
     bays[0].append($('l-disk0'), $('eject0'));
     bays[1].append($('l-disk1'), $('eject1'));
+    sideTop.replaceChildren(title, libBtn);
+    sideTop.after(dock);
     hw.hidden = true;
-    chassis.hidden = false;
+    sidebar.hidden = false;
   } else {
     const d0 = document.createElement('span'); d0.className = 'drive'; d0.append($('l-disk0'), $('eject0'));
     const d1 = document.createElement('span'); d1.className = 'drive'; d1.append($('l-disk1'), $('eject1'));
     hw.replaceChildren(d0, d1, $('hdd'), $('start'), $('reset'));
+    document.querySelector('header').prepend(title, libBtn);
+    document.querySelector('footer').before(dock);
     hw.hidden = false;
-    chassis.hidden = true;
+    sidebar.hidden = true;
   }
 }
 

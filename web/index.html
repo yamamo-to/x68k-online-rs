@@ -27,7 +27,9 @@
       <aside id="hud" hidden aria-hidden="true"></aside>
     </div>
   </div>
-  <aside id="chassis" aria-label="X68000 本体" data-t>
+  <aside id="sidebar" hidden>
+  <div id="side-top"></div>
+  <div id="chassis" aria-label="X68000 本体" data-t>
     <svg class="chassis-art" viewBox="0 0 264 436" aria-hidden="true">
       <!-- Ground shadow -->
       <ellipse cx="132" cy="426" rx="116" ry="7" fill="#0b0c0f" opacity=".65"/>
@@ -123,6 +125,7 @@
         </div>
       </div>
     </div>
+  </div>
   </aside>
   <section id="setup" hidden><div id="setup-body"></div></section>
   <section id="library" hidden aria-label="ゲーム一覧" data-t>
@@ -136,6 +139,7 @@
   </section>
 </main>
 <nav id="dock" aria-label="操作" data-t>
+  <div class="dock-title" data-t>エミュレータ</div>
   <button id="open-states" disabled data-t>ステート</button>
   <button id="open-disks" disabled data-t>ディスク</button>
   <button id="open-files" disabled data-t>ファイル</button>
