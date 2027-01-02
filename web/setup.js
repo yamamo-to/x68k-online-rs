@@ -106,6 +106,7 @@ export function renderAboutDetail(host) {
   return [
     el('h3', { className: 'hv-title' }, tr('このアプリについて')),
     note(tr('x68k-online-rs は、px68k をもとに Rust で書き直し、WebAssembly で動く X68000 エミュレータです。')),
+    config.source ? el('p', {}, link(config.source, `${tr('ソースコード')} (GitHub) ↗`)) : null,
     el('div', { className: 'hv-section' },
       el('h4', {}, 'ROM'),
       el('div', { className: 'hv-card' },

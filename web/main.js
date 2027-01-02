@@ -752,6 +752,10 @@ function relabel() {
   const libTitle = config.bundled ? tr('ソフト一覧') : tr('ゲーム一覧');
   $('open-library').title = libTitle;
   $('open-library').setAttribute('aria-label', libTitle);
+  if (config.source) {
+    $('library-github').href = config.source;
+    $('library-github').hidden = false;
+  }
   if (config.bundled) {
     $('library').querySelector('h2').textContent = libTitle;
     $('library').setAttribute('aria-label', libTitle);
