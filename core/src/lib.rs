@@ -13,6 +13,7 @@ pub mod neptune;
 pub mod rtc;
 pub mod sasi;
 pub mod scsi;
+mod scsi_iocs;
 pub mod scc;
 pub mod sound;
 mod state;
