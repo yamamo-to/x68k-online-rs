@@ -100,13 +100,6 @@ export function openSettings(host) {
     await host.clearGame();
   }, { id: 'clear-game-storage', className: 'danger' }) : null;
 
-  const clearAllBtn = button(tr('すべて初期化'), async () => {
-    const msg = tr('ブラウザに保存されているすべてのデータ（全ソフトのセーブステート、ディスク／HDD への書き込み内容、読み込んだ ROM、各種設定）を削除し、初回アクセス時の状態に戻します。この操作は元に戻せません。実行しますか？');
-    if (!window.confirm(msg)) return;
-    clearAllBtn.disabled = true;
-    await host.clearStorage();
-  }, { id: 'clear-storage', className: 'danger' });
-
   openPanel(tr('設定'),
     el('h3', {}, tr('マシン')),
     preset.row,
@@ -125,14 +118,15 @@ export function openSettings(host) {
       button(tr('キー設定'), () => host.openKeys(), { id: 'open-keys' })),
 
     el('h3', {}, tr('表示')),
+    checkRow('chassis-toggle', tr('X68000 本体パネルを表示'), host.chassis(), host.setChassis),
     selectRow('aspect', tr('画面比率'), aspectOpts, host.aspect(), host.setAspect).row,
     host.hasFonts() ? el('div', { className: 'row' },
       button(tr('フォント: {0}', host.fontLabel()), () => host.openFonts(), { id: 'open-fonts' })) : null,
 
-    el('h3', {}, tr('ストレージ')),
-    note(gameTitle
-      ? tr('「{0}」のセーブステートとディスク／HDD への書き込みを削除して初回起動時の状態に戻します。', gameTitle)
-      : tr('セーブステート、ディスク／HDD への書き込み、保存済み ROM、各種設定をすべて削除して初回アクセス時の状態に戻します。')),
-    el('div', { className: 'row' }, clearGameBtn, clearAllBtn),
+    ...(gameTitle ? [
+      el('h3', {}, tr('ストレージ')),
+      note(tr('「{0}」のセーブステートとディスク／HDD への書き込みを削除して初回起動時の状態に戻します。', gameTitle)),
+      el('div', { className: 'row' }, clearGameBtn),
+    ] : []),
   );
 }

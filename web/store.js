@@ -52,21 +52,6 @@ export const store = {
       }
     }
   },
-  async clearAll() {
-    if (db) {
-      try { (await db).close(); } catch {}
-      db = null;
-    }
-    await new Promise((resolve) => {
-      const req = indexedDB.deleteDatabase('x68k-rs');
-      req.onsuccess = req.onerror = req.onblocked = () => resolve();
-    });
-    try {
-      for (const k of Object.keys(localStorage)) {
-        if (k.startsWith('x68k-rs-')) localStorage.removeItem(k);
-      }
-    } catch {}
-  },
 };
 
 export function pref(key, fallback) {

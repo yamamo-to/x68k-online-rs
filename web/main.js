@@ -33,8 +33,10 @@ let kernelBootdev = 0;
 
 let emu = null, running = false, fast = false, lastPaused = false, lastInputBusy = false, clearing = false;
 let last = 0, flushAt = 0, holdUntil = 0, loading = false;
+let ledFddUntil = 0, ledHddUntil = 0;
 let keyjoy = localStorage.getItem('x68k-rs-keyjoy') === '1';
 let hudEnabled = localStorage.getItem('x68k-rs-hud') === '1';
+let chassisEnabled = localStorage.getItem('x68k-rs-chassis') !== '0';
 let aspect = pref('aspect', '4:3');
 if (!['4:3', 'native', 'stretch'].includes(aspect)) aspect = '4:3';
 let hwCpu = Number(pref('cpu', 0)) || 0;
@@ -368,7 +370,7 @@ async function resolveIpl() {
           const raw = await fetchBytes(u);
           const [f] = isArchive(raw) ? await unpack(raw, ROM_EXT) : [{ bytes: raw }];
           if (f?.bytes?.length === roms.sizes.ipl) { cachedIpl30 = f.bytes; break; }
-        } catch {}
+        } catch { }
       }
     }
     if (cachedIpl30) return cachedIpl30;
@@ -414,6 +416,7 @@ async function start(discard = false) {
   canvas.focus();
   if (!running) {
     running = true;
+    $('led-power')?.classList.add('on');
     lastPaused = false;
     emu.setPaused(false);
     refreshSetup();
@@ -424,8 +427,24 @@ async function start(discard = false) {
 }
 
 function layout() {
-  canvas.classList.toggle('stretch', aspect === 'stretch');
-  canvas.style.setProperty('--ratio', aspect === 'native' ? canvas.width / canvas.height : 4 / 3);
+  const wrap = $('screen-wrap');
+  wrap.classList.toggle('stretch', aspect === 'stretch');
+  wrap.style.setProperty('--ratio', aspect === 'native' ? canvas.width / canvas.height : 4 / 3);
+}
+
+function updateChassis(now, stats) {
+  if (!stats) return;
+  const act = stats.diskActivity || 0;
+  if (act & 1) ledFddUntil = now + 140;
+  if (act & 6) ledHddUntil = now + 140;
+  const fddOn = now < ledFddUntil;
+  $('led-fdd0')?.classList.toggle('on', fddOn && !!media.disks[0]);
+  $('led-fdd1')?.classList.toggle('on', fddOn && !media.disks[0] && !!media.disks[1]);
+  $('led-hdd')?.classList.toggle('on', now < ledHddUntil);
+  const spec = $('chassis-spec');
+  if (spec && stats.cpuKind) {
+    spec.textContent = `${stats.cpuKind} · ${stats.clockMhz}MHz · ${stats.ramMb}MB`;
+  }
 }
 
 function drawFrame(buf, w, h, stats) {
@@ -436,7 +455,9 @@ function drawFrame(buf, w, h, stats) {
   }
   ctx.putImageData(new ImageData(new Uint8ClampedArray(buf), w, h), 0, 0);
   emu.recycle(buf);
-  hud.update(performance.now(), false, stats);
+  const now = performance.now();
+  updateChassis(now, stats);
+  hud.update(now, false, stats);
 }
 
 function tick(t) {
@@ -531,6 +552,27 @@ panel('open-states', () => openStates(createStateHost({
 panel('open-disks', () => media.openDisks());
 panel('open-files', () => openFileExchange(media.fileHost()));
 panel('hdd', () => media.openDisks());
+function applyChassisMode(on) {
+  const hw = $('header-hw');
+  const chassis = $('chassis');
+  if (!hw || !chassis) return;
+  if (on) {
+    const btns = chassis.querySelector('.tower-btns');
+    btns.append($('start'), $('reset'), $('hdd'));
+    const bays = chassis.querySelectorAll('.fdd-bay');
+    bays[0].append($('l-disk0'), $('eject0'));
+    bays[1].append($('l-disk1'), $('eject1'));
+    hw.hidden = true;
+    chassis.hidden = false;
+  } else {
+    const d0 = document.createElement('span'); d0.className = 'drive'; d0.append($('l-disk0'), $('eject0'));
+    const d1 = document.createElement('span'); d1.className = 'drive'; d1.append($('l-disk1'), $('eject1'));
+    hw.replaceChildren(d0, d1, $('hdd'), $('start'), $('reset'));
+    hw.hidden = false;
+    chassis.hidden = true;
+  }
+}
+
 panel('open-settings', () => openSettings({
   running: () => running,
   restart: () => start(),
@@ -555,6 +597,12 @@ panel('open-settings', () => openSettings({
     saveMode(game, input.mouse.mode);
   },
   openKeys: () => openControls(input.hint),
+  chassis: () => chassisEnabled,
+  setChassis: (on) => {
+    chassisEnabled = on;
+    localStorage.setItem('x68k-rs-chassis', on ? '1' : '0');
+    applyChassisMode(on);
+  },
   aspect: () => aspect,
   setAspect: (mode) => { aspect = mode; setPref('aspect', mode); layout(); },
   hasFonts: () => roms.hasFonts(),
@@ -567,14 +615,6 @@ panel('open-settings', () => openSettings({
     await store.clearGame(game.id);
     // Reloading with the current ?run=<id> re-fetches and boots this software cleanly.
     location.reload();
-  },
-  clearStorage: async () => {
-    clearing = true;
-    await store.clearAll();
-    const url = new URL(location.href);
-    url.searchParams.delete('run');
-    url.searchParams.delete('game');
-    location.replace(url.href);
   },
 }));
 
@@ -604,6 +644,7 @@ $('panel').addEventListener('click', (e) => { if (e.target === $('panel')) close
 $('panel').addEventListener('close', focusScreen);
 
 input.setMouse(modeFor(null));
+applyChassisMode(chassisEnabled);
 $('hud-toggle').checked = hudEnabled;
 hud.setEnabled(hudEnabled);
 $('hud-toggle').onchange = () => {
@@ -618,8 +659,27 @@ $('fullscreen').onclick = () => {
   (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => { });
   if (running) canvas.focus();
 };
-const showFullscreen = () => { $('fullscreen').textContent = document.fullscreenElement ? tr('全画面を終了') : tr('全画面'); };
+const showFullscreen = () => {
+  const fs = !!document.fullscreenElement;
+  $('fullscreen').textContent = fs ? tr('全画面を終了') : tr('全画面');
+  if (!fs) document.documentElement.classList.remove('fs-dock');
+};
 document.addEventListener('fullscreenchange', showFullscreen);
+let fsDockTimer = 0;
+document.addEventListener('pointermove', (e) => {
+  if (!document.fullscreenElement || document.pointerLockElement) return;
+  const dock = $('dock');
+  const nearBottom = e.clientY >= window.innerHeight - 28 || dock.matches(':hover');
+  if (nearBottom) {
+    clearTimeout(fsDockTimer);
+    document.documentElement.classList.add('fs-dock');
+  } else if (document.documentElement.classList.contains('fs-dock')) {
+    clearTimeout(fsDockTimer);
+    fsDockTimer = setTimeout(() => {
+      if (!dock.matches(':hover')) document.documentElement.classList.remove('fs-dock');
+    }, 900);
+  }
+});
 
 $('volume').value = localStorage.getItem('x68k-rs-volume') ?? 100;
 $('mute').onclick = () => {
