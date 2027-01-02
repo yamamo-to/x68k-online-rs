@@ -5,7 +5,7 @@ import zlib from 'node:zlib';
 import { parseFatImage, buildTransferFloppy, writeFilesToFat16Image, TRANSFER_FLOPPY_CAPACITY } from '../web/fat.js';
 import { unpack, DISK_EXT } from '../web/files.js';
 import { buildSxWindowHdd, buildBlankSasiHdd, SASI_40MB } from '../web/sasi-build.js';
-import { buildDoomScsi } from '../web/scsi-build.js';
+import { buildDoomScsi, buildBlankScsiHdd } from '../web/scsi-build.js';
 
 const root = new URL('..', import.meta.url);
 const read = (p) => new Uint8Array(fs.readFileSync(new URL(p, root)));
@@ -113,4 +113,17 @@ test('writeFilesToFat16Image writes and overwrites files in a Human68k FAT16 SAS
   const by2 = new Map(p2.tree.map((e) => [e.name, e]));
   assert.deepEqual(by2.get('HELLO.TXT').read(), updated);
   assert.deepEqual(by2.get('DATA_FILE_1234.BIN').read(), payload2);
+});
+
+test('buildBlankScsiHdd builds pre-formatted Human68k FAT16 SCSI HDS in 20/40/60 MB', () => {
+  const driver = read('bundle/doom/scsi_driver.bin');
+  const hds = buildBlankScsiHdd(60, driver);
+  assert.equal(hds.length, 60 * 1024 * 1024);
+  const payload = new TextEncoder().encode('Hello SCSI 60MB\r\n');
+  const written = writeFilesToFat16Image(hds, [{ name: 'TEST.TXT', bytes: payload }]);
+  const parsed = parseFatImage(written);
+  assert.equal(parsed.kind, 'fat16');
+  const entry = parsed.tree.find((e) => e.name === 'TEST.TXT');
+  assert.ok(entry);
+  assert.deepEqual(entry.read(), payload);
 });

@@ -251,6 +251,69 @@ export function buildDoomScsi(driverBytes, doomExe, doomWad) {
   return img;
 }
 
+/**
+ * Builds a Human68k FAT16-formatted empty SCSI hard disk image (.hds).
+ * Uses 1024-byte sectors (X68SCSI1 + X68K partition table + big-endian FAT16 BPB),
+ * supporting up to ~63 MB in a single partition (default 40 MB).
+ */
+export function buildBlankScsiHdd(mb = 40, driverBytes = null, volName = 'USER-SCSI') {
+  const clampedMb = Math.max(4, Math.min(63, Math.floor(mb)));
+  const totalBlocks = clampedMb * 1024; // 1024-byte sectors
+  const partBlocks = totalBlocks - PART_START_BLOCK;
+  const spf = Math.ceil(((partBlocks + 2) * 2) / SECTOR);
+  const img = new Uint8Array(totalBlocks * SECTOR);
+
+  // 1. Sector 0 (0x0000): X68SCSI1 header
+  const sig = 'X68SCSI1';
+  for (let i = 0; i < sig.length; i++) img[i] = sig.charCodeAt(i);
+  put16be(img, 8, SECTOR);
+  put32be(img, 10, totalBlocks);
+
+  // 2. Sector 2 (0x0800): X68K partition table
+  const pt = 0x0800;
+  img[pt] = 0x58; img[pt + 1] = 0x36; img[pt + 2] = 0x38; img[pt + 3] = 0x4b; // "X68K"
+  put32be(img, pt + 4, totalBlocks);
+  put32be(img, pt + 8, totalBlocks);
+  const p0 = pt + 16;
+  const pname = 'Human68k';
+  for (let i = 0; i < pname.length; i++) img[p0 + i] = pname.charCodeAt(i);
+  put32be(img, p0 + 8, PART_START_BLOCK);
+  put32be(img, p0 + 12, partBlocks);
+
+  // 3. Sector 3 (0x0c00): Human68k SCSI block driver (if available)
+  if (driverBytes?.length) img.set(driverBytes, 0x0c00);
+
+  // 4. Partition 0 at 0x8000: Human68k big-endian BPB at +0x0b
+  const partOff = PART_START_BLOCK * SECTOR;
+  img[partOff] = 0x60; img[partOff + 1] = 0x1e;
+  const oem = 'Hudson so';
+  for (let i = 0; i < oem.length; i++) img[partOff + 2 + i] = oem.charCodeAt(i);
+  put16be(img, partOff + 0x0b, SECTOR);
+  img[partOff + 0x0d] = 1; // SPC = 1
+  img[partOff + 0x0e] = FATS;
+  put16be(img, partOff + 0x0f, RESERVED);
+  put16be(img, partOff + 0x11, ROOT_ENTRIES);
+  put16be(img, partOff + 0x13, partBlocks);
+  img[partOff + 0x15] = 0xf8; // media
+  img[partOff + 0x16] = spf;
+
+  // 4. FAT1 + FAT2 (big-endian FAT16)
+  const fat1Off = partOff + RESERVED * SECTOR;
+  const fat2Off = fat1Off + spf * SECTOR;
+  const rootOff = fat1Off + FATS * spf * SECTOR;
+  put16be(img, fat1Off, 0xf8ff);
+  put16be(img, fat1Off + 2, 0xffff);
+  put16be(img, fat2Off, 0xf8ff);
+  put16be(img, fat2Off + 2, 0xffff);
+
+  // 5. Volume label
+  img.fill(0x20, rootOff, rootOff + 11);
+  for (let i = 0; i < Math.min(11, volName.length); i++) img[rootOff + i] = volName.charCodeAt(i);
+  img[rootOff + 11] = 0x08;
+
+  return img;
+}
+
 /** Replaces AUTOEXEC.BAT on a 2HD FAT12 Human68k floppy image (must fit in 1 sector <= 1024 B). */
 export function patchFloppyAutoexec(xdf, text) {
   const img = xdf.slice();

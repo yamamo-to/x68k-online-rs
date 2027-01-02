@@ -5,6 +5,7 @@ import { store, pref, setPref } from './store.js';
 import { HDD_EXT, HDS_EXT, ANY_DISK_EXT, isArchive, unpack, byName, digest } from './files.js';
 import { listHdds, loadHdd, importHdd, createHdd, baseOf, changesOf, imageOf, saveHdd, saveHddImage, deleteHdd } from './hdd.js';
 import { SASI_10MB, SASI_20MB, SASI_40MB, buildBlankSasiHdd } from './sasi-build.js';
+import { buildBlankScsiHdd } from './scsi-build.js';
 import { $, closePanel } from './ui.js';
 
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -313,12 +314,27 @@ export function createMedia(host) {
     return h;
   }
 
-  async function newScsi(targetId = -1) {
-    const { hdd: h, kept } = createHdd(scsis, host.core().scsiBlankSize, 'hds');
+  let cachedScsiDriver = null;
+  async function loadScsiDriver() {
+    if (cachedScsiDriver) return cachedScsiDriver;
+    const drv = await host.scsiDriver?.().catch(() => null);
+    if (drv?.length) cachedScsiDriver = drv;
+    return cachedScsiDriver;
+  }
+
+  async function newScsi(mb = 40, targetId = -1) {
+    let n = 1;
+    while (scsis.some((e) => e.name === `scsi${n}.hds`)) n++;
+    const drv = await loadScsiDriver();
+    const bytes = drv ? buildBlankScsiHdd(mb, drv) : new Uint8Array(Math.max(4, Math.min(63, Math.floor(mb))) << 20);
+    const { hdd: h, kept } = await importHdd(scsis, { name: `scsi${n}.hds`, bytes });
     await kept.catch(saveFailed);
     const id = targetId >= 0 && targetId < mountedScsi.length ? targetId : mountedScsi.indexOf(null);
     if (id < 0) { openDisks(tr('SCSI ディスクは 7 台まで接続できます')); return -1; }
-    await setScsiSlot(h, id, tr('{0} を接続しました。FORMAT.X で準備してください', h.name));
+    const msg = drv
+      ? tr('{0} を SC{1} に追加しました（Human68k フォーマット済み）', h.name, id)
+      : tr('{0} を接続しました。FORMAT.X で準備してください', h.name);
+    await setScsiSlot(h, id, msg);
     return id;
   }
 

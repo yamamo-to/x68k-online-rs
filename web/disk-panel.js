@@ -163,13 +163,10 @@ function renderAddDriveDetail(host, kind) {
     if (s >= 0) selected = { type: kind, slot: s };
   };
 
-  const sizeSel = isSasi
-    ? el('select', { id: 'new-hdd-size', 'aria-label': tr('ハードディスク容量') },
-      el('option', { value: '10' }, '10 MB'),
-      el('option', { value: '20' }, '20 MB'),
-      el('option', { value: '40', selected: true }, '40 MB'))
-    : null;
-  if (sizeSel) sizeSel.value = '40';
+  const sizeOpts = isSasi ? [10, 20, 40] : [20, 40, 60];
+  const sizeSel = el('select', { id: isSasi ? 'new-hdd-size' : 'new-scsi-size', 'aria-label': tr('ハードディスク容量') },
+    ...sizeOpts.map((mb) => el('option', { value: String(mb), selected: mb === 40 }, `${mb} MB`)));
+  sizeSel.value = '40';
 
   const unmounted = list.filter((h) => slotOf(h) < 0);
   const unmountedRows = unmounted.map((h) => el('div', { className: 'hv-list-row' },
@@ -193,14 +190,13 @@ function renderAddDriveDetail(host, kind) {
       el('h4', {}, tr('新しい空のディスクを作成')),
       el('div', { className: 'row' },
         sizeSel,
-        button(isSasi ? tr('作成して接続') : tr('空の SCSI ディスクを作成して接続'), async (e) => {
+        button(tr('作成して接続'), async (e) => {
           e.currentTarget.disabled = true;
-          const s = isSasi ? await host.newHdd(Number(sizeSel.value), targetSlot) : await host.newScsi(targetSlot);
+          const mb = Number(sizeSel.value);
+          const s = isSasi ? await host.newHdd(mb, targetSlot) : await host.newScsi(mb, targetSlot);
           if (s >= 0) selected = { type: kind, slot: s };
         }, { id: isSasi ? 'new-hdd' : 'new-scsi' })),
-      note(isSasi
-        ? tr('Human68k（FAT16）フォーマット済みで作成され、再起動後に自動認識されます。')
-        : tr('40 MB の空ディスクを作成します。Human68k で FORMAT.X を実行して初期化してください。'))),
+      note(tr('Human68k（FAT16）フォーマット済みで作成され、再起動後に自動認識されます。'))),
     el('div', { className: 'hv-section' },
       el('h4', {}, tr('ファイルから追加')),
       el('div', { className: 'row' },

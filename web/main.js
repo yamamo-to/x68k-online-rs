@@ -92,6 +92,7 @@ const media = createMedia({
   refreshSetup,
   start,
   openSettings: (message) => openUnifiedSettings(null, message),
+  scsiDriver: () => config.media ? fetchBytes(new URL('doom/scsi_driver.bin', new URL(config.media, location.href)).href) : Promise.resolve(null),
   read,
 });
 
