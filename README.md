@@ -86,7 +86,7 @@ URL クエリパラメータを使って、任意の `.X` 実行ファイルや�
 | パラメータ | 内容 | 指定例 |
 | --- | --- | --- |
 | `run` | 同梱ソフト ID を起動 | `?run=sx-window`, `?run=freedoom` |
-| `exe` | `.X` 実行ファイルを Human68k 3.02 HDD に配置して自動起動 | `?exe=https://raw.githubusercontent.com/.../demo01.x` |
+| `exe` | `.X` 実行ファイルを Human68k 3.02 HDD に配置して自動起動 | `?exe=https://example.com/app.x` |
 | `fd0`, `fd1` | FDD 0 / FDD 1 に挿入するディスク（`.xdf/.dim/.d88/.zip/.lzh`） | `?fd0=disk1.xdf&fd1=disk2.xdf` |
 | `hd0`〜`hd7` | SASI HDD（`.hdf/.zip/.lzh`）を各スロットに接続 | `?hd0=os.hdf&hd1=data.hdf` |
 | `sc0`〜`sc6` | SCSI ディスク（`.hds/.zip/.lzh`）を各 ID に接続 | `?sc0=scsi.hds` |
@@ -97,16 +97,6 @@ URL クエリパラメータを使って、任意の `.X` 実行ファイルや�
 | `ipl` | IPL ROM | `ipl10`, `ipl30` |
 | `mouse` | マウスモード | `off`, `on`, `pad` |
 | `lang` | 表示言語 | `en`, `ja` |
-
-### URL 起動の例
-
-```text
-# GitHub 上の .X 実行ファイルを Human68k 3.02 上でそのまま起動
-https://yamamo-to.github.io/x68k-online-rs/?exe=https://raw.githubusercontent.com/Ryuji-Murata-1231/X68000-TEST-DEMO01/main/dist/demo01.x&preset=x68000
-
-# XDF イメージを FDD 0 に挿入して X68000 XVI (16MHz / 12MB) で起動
-https://yamamo-to.github.io/x68k-online-rs/?fd0=https://raw.githubusercontent.com/renatus-novus-x/wdrfrace/main/dist/wdrfrace.xdf&preset=x68000-xvi
-```
 
 ## 対応範囲
 
