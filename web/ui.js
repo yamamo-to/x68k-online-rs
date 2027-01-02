@@ -34,6 +34,7 @@ export const note = (text) => el('p', { className: 'note' }, text);
 export const panelOpen = () => $('panel').open;
 
 export function openPanel(title, ...body) {
+  $('panel').classList.remove('wide');
   $('panel-title').textContent = title;
   $('panel-body').replaceChildren(...body.filter(Boolean));
   if (!$('panel').open) $('panel').showModal();

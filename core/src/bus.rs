@@ -492,7 +492,15 @@ impl Bus {
             }
             0x68..=0x6f => {
                 if self.sys.sram_writable && a < 0xed4000 {
-                    self.sram[(a & 0xffff) as usize] = v;
+                    let off = (a & 0xffff) as usize;
+                    let mut val = v;
+                    if off == 0x5a {
+                        let need = self.sasi_drive_count();
+                        if val < need {
+                            val = need;
+                        }
+                    }
+                    self.sram[off] = val;
                 }
             }
             _ => {
@@ -589,16 +597,25 @@ impl Bus {
         }
     }
 
+    /// Number of SASI drives required to cover the highest attached slot.
+    fn sasi_drive_count(&self) -> u8 {
+        self.sasi
+            .disks
+            .iter()
+            .rposition(Option::is_some)
+            .map_or(0, |last| (last + 1).min(15) as u8)
+    }
+
     /// Ensures the SRAM SASI drive count (`$ED005A`) covers every attached SASI
     /// slot once the IPL ROM has initialized SRAM, so Human68k / SX-Window
     /// automatically recognizes additional hard disks without running SWITCH.X.
     pub fn sync_sasi_sram(&mut self) {
-        let Some(last) = self.sasi.disks.iter().rposition(Option::is_some) else {
+        let need = self.sasi_drive_count();
+        if need == 0 {
             return;
-        };
-        let need = (last + 1).min(15) as u8;
+        }
         let cur = self.sram[0x5a];
-        if cur != 0xff && cur < need {
+        if cur == 0xff || cur < need {
             self.sram[0x5a] = need;
         }
     }

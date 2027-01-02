@@ -12,8 +12,10 @@ const ROOT_ENTRIES = 512; // 16 KB (16 sectors).
 const ROOT_SECTORS = (ROOT_ENTRIES * 32) / SECTOR;
 const MEDIA = 0xf8;
 
-/** Default 20 MB SASI drive size (matches standard X68000 20 MB SASI geometry). */
+/** Standard X68000 SASI drive geometries (10 MB, 20 MB, 40 MB). */
+export const SASI_10MB = 0x09e4c00;
 export const SASI_20MB = 0x13c9800;
+export const SASI_40MB = 0x2793000;
 
 const u16le = (b, o) => b[o] | (b[o + 1] << 8);
 const u32le = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
@@ -220,13 +222,13 @@ function writeSasiIpl(buf) {
  * Loads contiguous HUMAN.SYS from `humanBlock` (256B blocks), relocates its
  * X-format ("HU") image to $006800, and jumps to its entry point.
  */
-function writePartBoot(buf, off, { partSectors, spf, partStartBlock, humanBlock, humanReadBytes }) {
+function writePartBoot(buf, off, { spc, partSectors, spf, partStartBlock, humanBlock, humanReadBytes }) {
   buf[off + 0] = 0x60; buf[off + 1] = 0x2a; // bra.s +0x2c
   const sig = 'Hudson soft 2.00';
   for (let i = 0; i < sig.length; i++) buf[off + 2 + i] = sig.charCodeAt(i);
   // Big-endian Human68k HDD BPB at +0x12
   put16be(buf, off + 0x12, SECTOR);
-  buf[off + 0x14] = SPC;
+  buf[off + 0x14] = spc;
   buf[off + 0x15] = FATS;
   put16be(buf, off + 0x16, RESERVED);
   put16be(buf, off + 0x18, ROOT_ENTRIES);
@@ -278,10 +280,13 @@ function writePartBoot(buf, off, { partSectors, spf, partStartBlock, humanBlock,
 
 /** Formats a FAT16 Human68k SASI HDD image containing `tree`. */
 export function buildSasiImage(tree, size = SASI_20MB, volName = 'SX-WINDOW31') {
+  // Human68k uses 1024-byte sectors, so FAT16 with spc=1 covers up to ~64 MB
+  // (max 65524 clusters). Keeping spc=1 matches Human68k 3.02's SASI driver.
+  const spc = SPC;
   const totalBlocks = Math.floor(size / BLOCK);
   const partBlocks = ((totalBlocks - PART_START_BLOCK) & ~3);
   const partSectors = partBlocks / 4;
-  const maxClusters = Math.floor(partSectors / SPC);
+  const maxClusters = Math.floor(partSectors / spc);
   const spf = Math.ceil(((maxClusters + 2) * 2) / SECTOR);
   const img = new Uint8Array(size);
 
@@ -292,7 +297,7 @@ export function buildSasiImage(tree, size = SASI_20MB, volName = 'SX-WINDOW31') 
   const pt = 0x0400;
   for (let i = 0; i < 4; i++) img[pt + i] = 'X68K'.charCodeAt(i);
   put32be(img, pt + 4, totalBlocks);
-  put32be(img, pt + 8, totalBlocks);
+  put32be(img, pt + 8, PART_START_BLOCK + partBlocks);
   for (let i = 0; i < 8; i++) img[pt + 0x10 + i] = 'Human68k'.charCodeAt(i);
   put32be(img, pt + 0x18, PART_START_BLOCK); // flag 0x00 + 24-bit start block
   put32be(img, pt + 0x1c, partBlocks);
@@ -303,7 +308,7 @@ export function buildSasiImage(tree, size = SASI_20MB, volName = 'SX-WINDOW31') 
   const fat2Off = fat1Off + spf * SECTOR;
   const rootOff = fat2Off + spf * SECTOR;
   const dataOff = rootOff + ROOT_SECTORS * SECTOR;
-  const clusterSize = SPC * SECTOR;
+  const clusterSize = spc * SECTOR;
 
   const setFat = (c, v) => {
     put16be(img, fat1Off + c * 2, v);
@@ -411,7 +416,7 @@ export function buildSasiImage(tree, size = SASI_20MB, volName = 'SX-WINDOW31') 
   const humanByteOff = dataOff + (humanStartClus - 2) * clusterSize;
   const humanBlock = humanByteOff / BLOCK;
   const humanReadBytes = Math.ceil(humanSize / BLOCK) * BLOCK;
-  writePartBoot(img, partOff, { partSectors, spf, partStartBlock: PART_START_BLOCK, humanBlock, humanReadBytes });
+  writePartBoot(img, partOff, { spc, partSectors, spf, partStartBlock: PART_START_BLOCK, humanBlock, humanReadBytes });
 
   return img;
 }
@@ -526,6 +531,6 @@ export function buildXcHdd(floppies, size = SASI_20MB) {
 }
 
 /** Builds a clean, Human68k FAT16-formatted empty SASI hard disk image (.hdf). */
-export function buildBlankSasiHdd(size = SASI_20MB) {
+export function buildBlankSasiHdd(size = SASI_40MB) {
   return buildSasiImage([], size, 'USER-HDD');
 }

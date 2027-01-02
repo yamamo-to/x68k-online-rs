@@ -12,13 +12,11 @@
 <body>
 <noscript>JavaScript を有効にしてください。 / Please enable JavaScript.</noscript>
 <header>
-  <h1>x68k-online-rs</h1>
-  <button id="open-library" hidden data-t>ゲーム一覧</button>
+  <h1 class="brand"><button id="open-library" type="button" class="brand-btn" disabled>x68k-online-rs</button></h1>
   <span id="roms" hidden>
     <label class="file" id="l-ipl">IPL ROM<input type="file" id="ipl"></label>
     <label class="file" id="l-cgrom">CGROM<input type="file" id="cgrom"></label>
   </span>
-  <span id="header-hw" hidden></span>
 </header>
 <main id="stage">
   <div id="monitor">
@@ -141,18 +139,15 @@
 <nav id="dock" aria-label="操作" data-t>
   <div class="dock-title" data-t>エミュレータ</div>
   <button id="open-states" disabled data-t>ステート</button>
-  <button id="open-disks" disabled data-t>ディスク</button>
   <button id="open-files" disabled data-t>ファイル</button>
   <button id="fast" disabled aria-pressed="false" data-t>早送り</button>
-  <label class="toggle"><input type="checkbox" id="hud-toggle"><span data-t>パフォーマンス表示</span></label>
   <button id="fullscreen" data-t>全画面</button>
+  <button id="open-settings" data-t>設定</button>
   <span class="sound">
     <button id="mute" aria-pressed="false" data-t>消音</button>
     <input type="range" id="volume" min="0" max="100" value="100" aria-label="音量" title="音量" data-t>
   </span>
-  <button id="open-settings" data-t>設定</button>
-  <button id="open-about" data-t>ヘルプ</button>
-  <button id="lang">English</button>
+  <label class="toggle"><input type="checkbox" id="hud-toggle"><span data-t>パフォーマンス表示</span></label>
 </nav>
 <footer>
   <span id="status" role="status">読み込み中…</span>

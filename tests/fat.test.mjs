@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
-import { parseFatImage, buildTransferFloppy, TRANSFER_FLOPPY_CAPACITY } from '../web/fat.js';
+import { parseFatImage, buildTransferFloppy, writeFilesToFat16Image, TRANSFER_FLOPPY_CAPACITY } from '../web/fat.js';
 import { unpack, DISK_EXT } from '../web/files.js';
-import { buildSxWindowHdd } from '../web/sasi-build.js';
+import { buildSxWindowHdd, buildBlankSasiHdd, SASI_40MB } from '../web/sasi-build.js';
 import { buildDoomScsi } from '../web/scsi-build.js';
 
 const root = new URL('..', import.meta.url);
@@ -87,4 +87,30 @@ test('parseFatImage reads Freedoom SCSI HDS (X68SCSI1) image', () => {
 test('parseFatImage returns null for non-FAT buffers', () => {
   assert.equal(parseFatImage(new Uint8Array(1024)), null);
   assert.equal(parseFatImage(new Uint8Array(65536)), null);
+});
+
+test('writeFilesToFat16Image writes and overwrites files in a Human68k FAT16 SASI HDF', () => {
+  const blank = buildBlankSasiHdd(SASI_40MB);
+  const payload1 = new TextEncoder().encode('First version\r\n');
+  const payload2 = new Uint8Array(3000);
+  for (let i = 0; i < payload2.length; i++) payload2[i] = (i * 17 + 3) & 0xff;
+
+  const after1 = writeFilesToFat16Image(blank, [
+    { name: 'hello.txt', bytes: payload1 },
+    { name: 'data_file_1234.bin', bytes: payload2 },
+  ]);
+  const p1 = parseFatImage(after1);
+  assert.equal(p1.kind, 'fat16');
+  const by1 = new Map(p1.tree.map((e) => [e.name, e]));
+  assert.deepEqual(by1.get('HELLO.TXT').read(), payload1);
+  assert.deepEqual(by1.get('DATA_FILE_1234.BIN').read(), payload2);
+
+  // Overwrite HELLO.TXT cleanly without leaving duplicate entries.
+  const updated = new TextEncoder().encode('Second version updated!\r\n');
+  const after2 = writeFilesToFat16Image(after1, [{ name: 'HELLO.TXT', bytes: updated }]);
+  const p2 = parseFatImage(after2);
+  assert.equal(p2.tree.length, 2);
+  const by2 = new Map(p2.tree.map((e) => [e.name, e]));
+  assert.deepEqual(by2.get('HELLO.TXT').read(), updated);
+  assert.deepEqual(by2.get('DATA_FILE_1234.BIN').read(), payload2);
 });

@@ -153,6 +153,20 @@ export function saveHdd(h, bytes) {
   return store.batch('disks', puts, dels);
 }
 
+/** Persists any 16 KB chunks that differ between `imageOf(h)` and `nextImage`. */
+export function saveHddImage(h, nextImage) {
+  const prev = imageOf(h);
+  const diff = [];
+  for (let i = 0; i * CHUNK < h.size; i++) {
+    const off = i * CHUNK;
+    const end = Math.min(off + CHUNK, h.size);
+    let same = true;
+    for (let j = off; j < end; j++) if (prev[j] !== nextImage[j]) { same = false; break; }
+    if (!same) diff.push([i, nextImage.slice(off, end)]);
+  }
+  return diff.length ? saveHdd(h, joinChanges(diff)) : Promise.resolve();
+}
+
 async function clearChanges(h, drop) {
   const prefix = chunkKey(h.key, '');
   const keys = (await store.keys('disks')).filter((k) => k.startsWith(prefix));

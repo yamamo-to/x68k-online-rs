@@ -3,9 +3,8 @@
 import { tr } from './i18n.js';
 import { store, pref, setPref } from './store.js';
 import { HDD_EXT, HDS_EXT, ANY_DISK_EXT, isArchive, unpack, byName, digest } from './files.js';
-import { listHdds, loadHdd, importHdd, createHdd, baseOf, changesOf, imageOf, saveHdd, deleteHdd } from './hdd.js';
-import { openDisksPanel } from './disk-panel.js';
-import { buildBlankSasiHdd } from './sasi-build.js';
+import { listHdds, loadHdd, importHdd, createHdd, baseOf, changesOf, imageOf, saveHdd, saveHddImage, deleteHdd } from './hdd.js';
+import { SASI_10MB, SASI_20MB, SASI_40MB, buildBlankSasiHdd } from './sasi-build.js';
 import { $, closePanel } from './ui.js';
 
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -41,18 +40,24 @@ export function createMedia(host) {
   function showDrive(d) {
     host.label(`disk${d}`, disks[d] ? tr('ドライブ {0}: {1}', d, disks[d].name) : tr('ドライブ {0}', d), !!disks[d]);
     $(`eject${d}`).disabled = !disks[d];
-    $('open-disks').disabled = !host.core();
     $('open-files').disabled = !host.core();
     host.refreshSetup();
   }
 
   function showHdd() {
-    const names = [
-      ...mounted.flatMap((h, i) => h ? [`HD${i} ${h.name}`] : []),
-      ...mountedScsi.flatMap((h, i) => h ? [`SC${i} ${h.name}`] : []),
+    const items = [
+      ...mounted.flatMap((h, i) => h ? [{ id: `HD${i}`, name: h.name }] : []),
+      ...mountedScsi.flatMap((h, i) => h ? [{ id: `SC${i}`, name: h.name }] : []),
     ];
-    $('hdd').hidden = !names.length;
-    $('hdd').textContent = $('hdd').title = names.length ? tr('HDD: {0}', names.join(', ')) : '';
+    $('hdd').hidden = !items.length;
+    if (!items.length) {
+      $('hdd').textContent = $('hdd').title = '';
+    } else if (items.length === 1) {
+      $('hdd').textContent = $('hdd').title = tr('HDD: {0}', `${items[0].id} ${items[0].name}`);
+    } else {
+      $('hdd').textContent = tr('HDD: {0}', items.map((x) => x.id).join(', '));
+      $('hdd').title = items.map((x) => `${x.id}: ${x.name}`).join('\n');
+    }
     host.refreshSetup();
   }
 
@@ -175,6 +180,7 @@ export function createMedia(host) {
       if (prev && cur >= 0) mounted[cur] = prev;
     }
     rememberHdd();
+    showHdd();
     if (host.running()) hddDirty = true;
     openDisks(message ?? (targetSlot >= 0
       ? tr('{0} を HD{1} に設定しました', h.name, targetSlot)
@@ -207,25 +213,32 @@ export function createMedia(host) {
     return h;
   }
 
-  async function newHdd() {
+  async function newHdd(mb = 40, targetSlot = -1) {
     let n = 1;
     while (hdds.some((e) => e.name === `hdd${n}.hdf`)) n++;
-    const bytes = buildBlankSasiHdd();
+    const size = mb === 10 ? SASI_10MB : mb === 20 ? SASI_20MB : SASI_40MB;
+    const bytes = buildBlankSasiHdd(size);
     const { hdd: h, kept } = await importHdd(hdds, { name: `hdd${n}.hdf`, bytes });
     await kept.catch(saveFailed);
-    const slot = mounted.indexOf(null);
-    if (slot < 0) { openDisks(tr('ハードディスクは 16 台まで接続できます')); return; }
+    const slot = targetSlot >= 0 && targetSlot < mounted.length ? targetSlot : mounted.indexOf(null);
+    if (slot < 0) { openDisks(tr('ハードディスクは 16 台まで接続できます')); return -1; }
     await setHddSlot(h, slot, tr('{0} を HD{1} に追加しました（Human68k フォーマット済み）', h.name, slot));
+    return slot;
   }
 
-  async function pickHdd(f) {
+  async function pickHdd(f, targetSlot = -1) {
     try {
       const all = await expand([{ name: f.name, bytes: await host.read(f) }]);
       const found = all.find(isHdd);
-      if (!found) { openDisks(tr('{0} は SASI のハードディスク（.hdf、64MB まで）ではありません', all[0].name)); return; }
-      await attachHdd(await addHdd(found));
+      if (!found) { openDisks(tr('{0} は SASI のハードディスク（.hdf、64MB まで）ではありません', all[0].name)); return -1; }
+      const h = await addHdd(found);
+      const slot = targetSlot >= 0 && targetSlot < mounted.length ? targetSlot : mounted.indexOf(null);
+      if (slot < 0) { openDisks(tr('ハードディスクは 16 台まで接続できます')); return -1; }
+      await setHddSlot(h, slot);
+      return slot;
     } catch (err) {
       openDisks(err.message);
+      return -1;
     }
   }
 
@@ -275,6 +288,7 @@ export function createMedia(host) {
       if (prev && cur >= 0) mountedScsi[cur] = prev;
     }
     rememberScsi();
+    showHdd();
     if (host.running()) hddDirty = true;
     openDisks(message ?? (targetId >= 0
       ? tr('{0} を SC{1} に設定しました', h.name, targetId)
@@ -299,20 +313,28 @@ export function createMedia(host) {
     return h;
   }
 
-  async function newScsi() {
+  async function newScsi(targetId = -1) {
     const { hdd: h, kept } = createHdd(scsis, host.core().scsiBlankSize, 'hds');
     await kept.catch(saveFailed);
-    await attachScsi(h, tr('{0} を接続しました。FORMAT.X で準備してください', h.name));
+    const id = targetId >= 0 && targetId < mountedScsi.length ? targetId : mountedScsi.indexOf(null);
+    if (id < 0) { openDisks(tr('SCSI ディスクは 7 台まで接続できます')); return -1; }
+    await setScsiSlot(h, id, tr('{0} を接続しました。FORMAT.X で準備してください', h.name));
+    return id;
   }
 
-  async function pickScsi(f) {
+  async function pickScsi(f, targetId = -1) {
     try {
       const all = await expand([{ name: f.name, bytes: await host.read(f) }]);
       const found = all.find(isScsi);
-      if (!found) { openDisks(tr('{0} は SCSI ディスク（.hds、900MB まで）ではありません', all[0].name)); return; }
-      await attachScsi(await addScsi(found));
+      if (!found) { openDisks(tr('{0} は SCSI ディスク（.hds、900MB まで）ではありません', all[0].name)); return -1; }
+      const h = await addScsi(found);
+      const id = targetId >= 0 && targetId < mountedScsi.length ? targetId : mountedScsi.indexOf(null);
+      if (id < 0) { openDisks(tr('SCSI ディスクは 7 台まで接続できます')); return -1; }
+      await setScsiSlot(h, id);
+      return id;
     } catch (err) {
       openDisks(err.message);
+      return -1;
     }
   }
 
@@ -383,51 +405,75 @@ export function createMedia(host) {
     host.core()?.setFastLoad(on);
   }
 
+  async function pickDisk(f, drive = 0) {
+    try {
+      const all = await expand([{ name: f.name, bytes: await host.read(f) }], DISK_EXT);
+      const found = [];
+      for (const item of all) {
+        if (await supported(item.bytes)) found.push(item);
+      }
+      if (!found.length) {
+        openDisks(tr('{0} は対応しているフロッピーイメージではありません', f.name));
+        return;
+      }
+      const prefix = host.game() ? `game:${host.game().id}` : 'local';
+      let first = null;
+      for (const item of found) {
+        const made = await makeDisk(item, prefix);
+        if (!set.some((d) => d.key === made.key)) set.push(made);
+        const existing = set.find((d) => d.key === made.key) ?? made;
+        if (!first) first = existing;
+      }
+      if (first) await insert(drive, first);
+      openDisks(tr('{0} をドライブ {1} に挿入しました', first.name, drive));
+    } catch (err) {
+      openDisks(err.message);
+    }
+  }
+
+  const diskHost = () => ({
+    ready: () => !!host.core(),
+    flushDisks,
+    set: () => set,
+    disks: () => disks,
+    fastLoad: () => fastLoad,
+    setFastLoad,
+    insert,
+    eject,
+    pickDisk,
+    createBlank,
+    deleteBlank,
+    wipe: async () => {
+      await flushDisks();
+      for (const disk of set) {
+        if (!disk.original) continue;
+        disk.bytes = disk.original;
+        disk.savedAt = 0;
+        await store.del('disks', disk.key).catch(() => { });
+      }
+      const own = set.filter((d) => !d.blank);
+      if (host.game()) for (const d of [0, 1]) { disks[d] = own[d] ?? null; showDrive(d); }
+      closePanel();
+      await host.start(true);
+      host.notify(tr('セーブを消して起動し直しました'));
+    },
+    hdds: () => hdds,
+    hddSlot,
+    hddDirty: () => hddDirty && host.running(),
+    setHddSlot,
+    pickHdd,
+    newHdd,
+    changeHdd,
+    scsis: () => scsis,
+    scsiSlot,
+    setScsiSlot,
+    pickScsi,
+    newScsi,
+    changeScsi,
+  });
+
   function openDisks(message) {
-    openDisksPanel({
-      flushDisks,
-      set: () => set,
-      disks: () => disks,
-      fastLoad: () => fastLoad,
-      setFastLoad,
-      insert,
-      eject,
-      createBlank,
-      deleteBlank,
-      wipe: async () => {
-        await flushDisks();
-        for (const disk of set) {
-          if (!disk.original) continue;
-          disk.bytes = disk.original;
-          disk.savedAt = 0;
-          await store.del('disks', disk.key).catch(() => { });
-        }
-        const own = set.filter((d) => !d.blank);
-        if (host.game()) for (const d of [0, 1]) { disks[d] = own[d] ?? null; showDrive(d); }
-        closePanel();
-        await host.start(true);
-        host.notify(tr('セーブを消して起動し直しました'));
-      },
-      hdds: () => hdds,
-      hddSlot,
-      hddDirty: () => hddDirty && host.running(),
-      applyRestart: async () => {
-        hddDirty = false;
-        closePanel();
-        await host.start(true);
-        host.notify(tr('ディスク構成を反映して再起動しました'));
-      },
-      setHddSlot,
-      pickHdd,
-      newHdd,
-      changeHdd,
-      scsis: () => scsis,
-      scsiSlot,
-      setScsiSlot,
-      pickScsi,
-      newScsi,
-      changeScsi,
-    }, message);
+    host.openSettings?.(message);
   }
 
   const fileHost = () => ({
@@ -461,6 +507,21 @@ export function createMedia(host) {
       if (host.running()) await host.core().ejectDisk(1);
       disks[1] = null;
       showDrive(1);
+    },
+    writeHdd: async (id, nextBytes) => {
+      const [kind, idxStr] = id.split(':');
+      const idx = Number(idxStr);
+      const h = kind === 'sasi' ? mounted[idx] : kind === 'scsi' ? mountedScsi[idx] : null;
+      if (!h) throw new Error('not mounted');
+      await saveHddImage(h, nextBytes).catch(saveFailed);
+      if (host.running()) hddDirty = true;
+    },
+    hddDirty: () => hddDirty && host.running(),
+    applyRestart: async () => {
+      hddDirty = false;
+      closePanel();
+      await host.start(true);
+      host.notify(tr('ディスク構成を反映して再起動しました'));
     },
   });
 
@@ -511,6 +572,7 @@ export function createMedia(host) {
     rememberScsi,
     addHdd,
     addScsi,
+    diskHost,
     openDisks,
     fileHost,
     init,

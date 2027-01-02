@@ -101,39 +101,53 @@ export function libraryFooter(host) {
 }
 
 /** host: { roms, ownRoms, savedRoms, open(files), forget() } */
-export function openAbout(host) {
-  const romRow = (name, loaded) => el('div', { className: 'row' }, el('strong', {}, name), el('span', { className: 'grow' }, loaded ?? tr('未設定')));
-  openPanel(tr('このアプリについて'),
+export function renderAboutDetail(host) {
+  const romRow = (name, loaded) => el('div', { className: 'hv-kv' }, el('span', { className: 'hv-k' }, name), el('span', { className: 'hv-v' }, loaded ?? tr('未設定')));
+  return [
+    el('h3', { className: 'hv-title' }, tr('このアプリについて')),
     note(tr('x68k-online-rs は、px68k をもとに Rust で書き直し、WebAssembly で動く X68000 エミュレータです。')),
-    el('h3', {}, 'ROM'),
-    romRow('IPL ROM', host.roms.ipl),
-    romRow('CGROM', host.roms.cgrom),
-    host.ownRoms ? el('div', { className: 'row' },
-      chooser(tr('ROM を入れ替える'), '', (f) => host.open(f), { id: 'about-roms' }),
-      host.savedRoms ? confirmButton(tr('保存した ROM を消す'), tr('消して再読み込みする'), host.forget, { id: 'forget-roms' }) : null) : null,
-    ...(config.bundled ? [el('h3', {}, tr('同梱ソフトウェア')), el('p', { className: 'note' }, ...credits()),
-      ...BUNDLED.map(([path, title, charset]) => doc(path, title(), charset, config.media))] : []),
-    el('h3', {}, tr('ファイルの入手先')),
-    el('ul', { className: 'plain' },
-      el('li', {}, el('strong', {}, 'IPL ROM: '), ...SOURCES.ipl()),
-      el('li', {}, el('strong', {}, 'CGROM: '), ...SOURCES.cgrom()),
-      el('li', {}, el('strong', {}, `${tr('ディスク')}: `), ...SOURCES.disk())),
-    el('h3', {}, tr('操作')),
-    el('ul', { className: 'plain' },
-      el('li', {}, tr('Alt キーは OPT.1 と OPT.2、End は UNDO、F11 は BREAK、F12 は COPY になります。')),
-      el('li', {}, tr('ゲームをキーボードで遊ぶときは「キーをジョイスティックに」を有効にします。')),
-      el('li', {}, tr('キー入力が効かないときは、画面をクリックしてください。'))),
-    el('h3', {}, tr('ライセンス')),
+    el('div', { className: 'hv-section' },
+      el('h4', {}, 'ROM'),
+      el('div', { className: 'hv-card' },
+        romRow('IPL ROM', host.roms.ipl),
+        romRow('CGROM', host.roms.cgrom),
+        host.ownRoms ? el('div', { className: 'row' },
+          chooser(tr('ROM を入れ替える'), '', (f) => host.open(f), { id: 'about-roms' }),
+          host.savedRoms ? confirmButton(tr('保存した ROM を消す'), tr('消して再読み込みする'), host.forget, { id: 'forget-roms' }) : null) : null)),
+    el('div', { className: 'hv-section' },
+      el('h4', {}, tr('ファイルの入手先')),
+      el('ul', { className: 'plain' },
+        el('li', {}, el('strong', {}, 'IPL ROM: '), ...SOURCES.ipl()),
+        el('li', {}, el('strong', {}, 'CGROM: '), ...SOURCES.cgrom()),
+        el('li', {}, el('strong', {}, `${tr('ディスク')}: `), ...SOURCES.disk()))),
+    el('div', { className: 'hv-section' },
+      el('h4', {}, tr('操作')),
+      el('ul', { className: 'plain' },
+        el('li', {}, tr('Alt キーは OPT.1 と OPT.2、End は UNDO、F11 は BREAK、F12 は COPY になります。')),
+        el('li', {}, tr('ゲームをキーボードで遊ぶときは「キーをジョイスティックに」を有効にします。')),
+        el('li', {}, tr('キー入力が効かないときは、画面をクリックしてください。')))),
+  ];
+}
+
+export function renderLicenseDetail() {
+  return [
+    el('h3', { className: 'hv-title' }, tr('ライセンス')),
     note(tr('非商用に限り、無償で利用・改変・再配布できます。無保証です。')),
     note(pick(
       'けんじょ氏の WinX68k（けろぴー）、NONAKA Kimihiro 氏の xkeropi、hissorii 氏の PX68K、libretro/px68k-libretro、cisc 氏の fmgen（Copyright (C) by cisc 1998, 2003）をもとにしています。CPU には Ben Letchford 氏の m68k を使っています。',
       'Based on WinX68k (Keropi) by Kenjo, xkeropi by NONAKA Kimihiro, PX68K by hissorii, libretro/px68k-libretro and fmgen by cisc (Copyright (C) by cisc 1998, 2003). The CPU is emulated by m68k by Ben Letchford.')),
     config.source ? el('p', {}, link(config.source, tr('ソースコード'))) : null,
-    doc('LICENSE.txt', tr('利用条件')),
-    doc('NOTICE.txt', tr('出典と改変内容')),
-    doc('licenses/kero_src.txt', 'WinX68k (c) 2000,01 Kenjo', 'shift_jis'),
-    doc('licenses/xkeropi-bsd.txt', 'xkeropi Copyright (c) 2003,2008 NONAKA Kimihiro'),
-    doc('licenses/fmgen-readme.txt', 'fmgen Copyright (C) by cisc 1998, 2003', 'euc-jp'),
-    doc('licenses/rust-crates.txt', tr('Rust ライブラリのライセンス')),
-    note(tr('X68000 はシャープ株式会社の商標または製品名です。このアプリはシャープ株式会社とは関係ありません。')));
+    ...(config.bundled ? [el('div', { className: 'hv-section' },
+      el('h4', {}, tr('同梱ソフトウェア')),
+      el('p', { className: 'note' }, ...credits()),
+      ...BUNDLED.map(([path, title, charset]) => doc(path, title(), charset, config.media)))] : []),
+    el('div', { className: 'hv-section' },
+      doc('LICENSE.txt', tr('利用条件')),
+      doc('NOTICE.txt', tr('出典と改変内容')),
+      doc('licenses/kero_src.txt', 'WinX68k (c) 2000,01 Kenjo', 'shift_jis'),
+      doc('licenses/xkeropi-bsd.txt', 'xkeropi Copyright (c) 2003,2008 NONAKA Kimihiro'),
+      doc('licenses/fmgen-readme.txt', 'fmgen Copyright (C) by cisc 1998, 2003', 'euc-jp'),
+      doc('licenses/rust-crates.txt', tr('Rust ライブラリのライセンス'))),
+    note(tr('X68000 はシャープ株式会社の商標または製品名です。このアプリはシャープ株式会社とは関係ありません。')),
+  ];
 }

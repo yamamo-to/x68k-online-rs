@@ -10,6 +10,7 @@ const u16le = (b, o) => b[o] | (b[o + 1] << 8);
 const u32le = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
 const u16be = (b, o) => (b[o] << 8) | b[o + 1];
 const u32be = (b, o) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+const put16be = (b, o, v) => { b[o] = (v >> 8) & 0xff; b[o + 1] = v & 0xff; };
 const put16le = (b, o, v) => { b[o] = v & 0xff; b[o + 1] = (v >> 8) & 0xff; };
 const put32le = (b, o, v) => {
   b[o] = v & 0xff; b[o + 1] = (v >> 8) & 0xff;
@@ -123,7 +124,7 @@ function readFatFs(img, { fatStart, rootStart, rootEntries, dataStart, clusterSi
   return { label, tree };
 }
 
-function parseHumanPartition(img, partOff, bpbOff) {
+function inspectHumanPartition(img, partOff, bpbOff) {
   if (partOff + bpbOff + 12 > img.length) return null;
   const bps = u16be(img, partOff + bpbOff);
   const spc = img[partOff + bpbOff + 2];
@@ -136,44 +137,59 @@ function parseHumanPartition(img, partOff, bpbOff) {
     return null;
   }
   const fatStart = partOff + res * bps;
-  const rootStart = fatStart + nfats * spf * bps;
+  const fatBytes = spf * bps;
+  const rootStart = fatStart + nfats * fatBytes;
   const dataStart = rootStart + roots * 32;
   if (dataStart >= img.length) return null;
   const dataClusters = Math.floor((Math.max(tot, 0) - res - nfats * spf - (roots * 32) / bps) / spc);
   const isFat16 = dataClusters >= 4085 || spf >= 16;
-  const { label, tree } = readFatFs(img, {
+  const clusterSize = spc * bps;
+  const maxClus = Math.min(
+    Math.floor((img.length - dataStart) / clusterSize) + 2,
+    Math.floor(fatBytes / 2),
+  );
+  return {
     fatStart,
+    fatBytes,
+    nfats,
     rootStart,
     rootEntries: roots,
     dataStart,
-    clusterSize: spc * bps,
+    clusterSize,
+    maxClus,
     isFat16,
     bigEndianFat: true,
-  });
-  return { kind: isFat16 ? 'fat16' : 'fat12', label, tree };
+  };
+}
+
+function locateHumanPartition(img) {
+  if (!img || img.length < 4096) return null;
+  if (img.length >= 0x9000 &&
+      img[0] === 0x58 && img[1] === 0x36 && img[2] === 0x38 && img[3] === 0x53 &&
+      img[0x800] === 0x58 && img[0x801] === 0x36 && img[0x802] === 0x38 && img[0x803] === 0x4b) {
+    const blkSize = u16be(img, 8) || 1024;
+    const partStart = (u32be(img, 0x818) & 0x00ffffff) * blkSize;
+    return inspectHumanPartition(img, partStart, 0x0b) || inspectHumanPartition(img, partStart, 0x12);
+  }
+  for (const ptOff of [0x400, 0x800]) {
+    if (img.length >= ptOff + 0x200 &&
+        img[ptOff] === 0x58 && img[ptOff + 1] === 0x36 && img[ptOff + 2] === 0x38 && img[ptOff + 3] === 0x4b) {
+      const partStart = (u32be(img, ptOff + 0x18) & 0x00ffffff) * 256;
+      const fs = inspectHumanPartition(img, partStart, 0x12) || inspectHumanPartition(img, partStart, 0x0b);
+      if (fs) return fs;
+    }
+  }
+  return null;
 }
 
 /** Parses a Human68k FAT12 floppy (.xdf) or FAT16 SASI (.hdf) / SCSI (.hds) image. */
 export function parseFatImage(img) {
   if (!img || img.length < 4096) return null;
 
-  // 1. SCSI HDS (`X68SCSI1` at 0x0000, `X68K` partition table at 0x0800)
-  if (img.length >= 0x9000 &&
-      img[0] === 0x58 && img[1] === 0x36 && img[2] === 0x38 && img[3] === 0x53 &&
-      img[0x800] === 0x58 && img[0x801] === 0x36 && img[0x802] === 0x38 && img[0x803] === 0x4b) {
-    const blkSize = u16be(img, 8) || 1024;
-    const partStart = (u32be(img, 0x818) & 0x00ffffff) * blkSize;
-    return parseHumanPartition(img, partStart, 0x0b) || parseHumanPartition(img, partStart, 0x12);
-  }
-
-  // 2. SASI HDF (`X68K` partition table at 0x0400 or 0x0800, 256-byte blocks)
-  for (const ptOff of [0x400, 0x800]) {
-    if (img.length >= ptOff + 0x200 &&
-        img[ptOff] === 0x58 && img[ptOff + 1] === 0x36 && img[ptOff + 2] === 0x38 && img[ptOff + 3] === 0x4b) {
-      const partStart = (u32be(img, ptOff + 0x18) & 0x00ffffff) * 256;
-      const parsed = parseHumanPartition(img, partStart, 0x12) || parseHumanPartition(img, partStart, 0x0b);
-      if (parsed) return parsed;
-    }
+  const hddFs = locateHumanPartition(img);
+  if (hddFs) {
+    const { label, tree } = readFatFs(img, hddFs);
+    return { kind: hddFs.isFat16 ? 'fat16' : 'fat12', label, tree };
   }
 
   // 3. 2HD FAT12 floppy (.xdf / 1.2MB)
@@ -303,6 +319,112 @@ export function buildTransferFloppy(files) {
     put16le(img, o + 26, startClus);
     put32le(img, o + 28, item.bytes.length);
     rootIdx++;
+  }
+
+  return img;
+}
+
+/**
+ * Writes `{ name, bytes }` files into the root directory of a Human68k FAT16
+ * SASI (.hdf) or SCSI (.hds) image, returning a new updated Uint8Array.
+ * Existing files with the same 18.3 name are cleanly overwritten.
+ */
+export function writeFilesToFat16Image(srcImg, files) {
+  const fs = locateHumanPartition(srcImg);
+  if (!fs || !fs.isFat16) throw new Error('not fat16');
+
+  const img = srcImg.slice();
+  const { fatStart, fatBytes, nfats, rootStart, rootEntries, dataStart, clusterSize, maxClus, bigEndianFat } = fs;
+  const getFat = (c) => {
+    const off = fatStart + c * 2;
+    return bigEndianFat ? u16be(img, off) : u16le(img, off);
+  };
+  const setFat = (c, v) => {
+    for (let f = 0; f < nfats; f++) {
+      const off = fatStart + f * fatBytes + c * 2;
+      if (bigEndianFat) put16be(img, off, v);
+      else put16le(img, off, v);
+    }
+  };
+  const freeChain = (start) => {
+    let c = start;
+    const seen = new Set();
+    while (c >= 2 && c < 0xfff8 && !seen.has(c)) {
+      seen.add(c);
+      const next = getFat(c);
+      setFat(c, 0);
+      c = next;
+    }
+  };
+
+  const now = new Date();
+  const dosDate = (((Math.max(1980, now.getFullYear()) - 1980) & 0x7f) << 9) | (((now.getMonth() + 1) & 0x0f) << 5) | (now.getDate() & 0x1f);
+  const dosTime = ((now.getHours() & 0x1f) << 11) | ((now.getMinutes() & 0x3f) << 5) | ((now.getSeconds() >> 1) & 0x1f);
+
+  let searchStart = 2;
+  const allocClusters = (count) => {
+    const out = [];
+    for (let c = searchStart; c < maxClus && out.length < count; c++) {
+      if (getFat(c) === 0) out.push(c);
+    }
+    if (out.length < count) {
+      for (let c = 2; c < searchStart && out.length < count; c++) {
+        if (getFat(c) === 0) out.push(c);
+      }
+    }
+    if (out.length < count) throw new Error('disk full');
+    searchStart = out[out.length - 1] + 1;
+    if (searchStart >= maxClus) searchStart = 2;
+    return out;
+  };
+
+  for (const f of files) {
+    const enc = encodeHumanName(f.name);
+    let slotIdx = -1;
+    let firstFree = -1;
+    for (let i = 0; i < rootEntries; i++) {
+      const o = rootStart + i * 32;
+      const b0 = img[o];
+      if (b0 === 0x00) {
+        if (firstFree < 0) firstFree = i;
+        break;
+      }
+      if (b0 === 0xe5) {
+        if (firstFree < 0) firstFree = i;
+        continue;
+      }
+      const attr = img[o + 11];
+      if (attr & 0x18) continue; // skip volume label and directories
+      if (decodeName(img.subarray(o, o + 32)).toUpperCase() === enc.display) {
+        slotIdx = i;
+        freeChain(u16le(img, o + 26));
+        break;
+      }
+    }
+    if (slotIdx < 0) slotIdx = firstFree;
+    if (slotIdx < 0) throw new Error('too many files');
+
+    const need = f.bytes.length === 0 ? 0 : Math.ceil(f.bytes.length / clusterSize);
+    const clusList = need > 0 ? allocClusters(need) : [];
+    for (let i = 0; i < clusList.length; i++) {
+      const c = clusList[i];
+      const off = dataStart + (c - 2) * clusterSize;
+      img.fill(0, off, off + clusterSize);
+      img.set(f.bytes.subarray(i * clusterSize, Math.min(f.bytes.length, (i + 1) * clusterSize)), off);
+      setFat(c, i + 1 < clusList.length ? clusList[i + 1] : 0xffff);
+    }
+
+    const o = rootStart + slotIdx * 32;
+    img.fill(0, o, o + 32);
+    img.fill(0x20, o, o + 11);
+    for (let i = 0; i < Math.min(8, enc.stem.length); i++) img[o + i] = enc.stem.charCodeAt(i);
+    for (let i = 8; i < enc.stem.length; i++) img[o + 12 + (i - 8)] = enc.stem.charCodeAt(i);
+    for (let i = 0; i < enc.ext.length; i++) img[o + 8 + i] = enc.ext.charCodeAt(i);
+    img[o + 11] = 0x20;
+    put16le(img, o + 22, dosTime);
+    put16le(img, o + 24, dosDate);
+    put16le(img, o + 26, clusList[0] ?? 0);
+    put32le(img, o + 28, f.bytes.length);
   }
 
   return img;

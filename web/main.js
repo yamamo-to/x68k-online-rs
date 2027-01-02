@@ -1,6 +1,6 @@
 import { tr, lang, setLang } from './i18n.js';
 import { config } from './config.js';
-import { showSetup, openAbout, libraryFooter } from './setup.js';
+import { showSetup, libraryFooter } from './setup.js';
 import { AudioOut } from './audio.js';
 import { openControls } from './controls.js';
 import { modeFor, saveMode } from './mouse.js';
@@ -12,7 +12,7 @@ import { registerBuiltHdd } from './hdd.js';
 import { buildSxWindowHdd, buildLinuxHdd, buildXcHdd } from './sasi-build.js';
 import { buildDoomScsi, patchFloppyAutoexec } from './scsi-build.js';
 import { openFileExchange } from './file-panel.js';
-import { openSettings } from './settings-panel.js';
+import { openSettingsPanel } from './disk-panel.js';
 import { createHud } from './hud.js';
 import { createInput } from './input.js';
 import { createRoms } from './rom.js';
@@ -40,6 +40,7 @@ let chassisEnabled = localStorage.getItem('x68k-rs-chassis') === '1';
 let aspect = pref('aspect', '4:3');
 if (!['4:3', 'native', 'stretch'].includes(aspect)) aspect = '4:3';
 let hwCpu = Number(pref('cpu', 0)) || 0;
+let hwDirty = false;
 let hwClock = Number(pref('clock', 0)) || 0;
 let hwRam = Number(pref('ram', 0)) || 0;
 let hwIpl = pref('ipl', 'auto');
@@ -90,6 +91,7 @@ const media = createMedia({
   notify,
   refreshSetup,
   start,
+  openSettings: (message) => openUnifiedSettings(null, message),
   read,
 });
 
@@ -382,6 +384,7 @@ async function resolveIpl() {
 async function start(discard = false) {
   if (!discard) await media.flushDisks();
   media.clearPending();
+  hwDirty = false;
   const now = new Date();
   const mac = kernel && net.configured ? localMac() : null;
   const res = await emu.start({
@@ -550,51 +553,51 @@ panel('open-states', () => openStates(createStateHost({
   audio: () => audio,
   notify,
 })));
-panel('open-disks', () => media.openDisks());
 panel('open-files', () => openFileExchange(media.fileHost()));
-panel('hdd', () => media.openDisks());
+panel('hdd', () => openUnifiedSettings('hdd'));
 function applyChassisMode(on) {
-  const hw = $('header-hw');
   const sidebar = $('sidebar');
   const sideTop = $('side-top');
   const chassis = $('chassis');
   const dock = $('dock');
-  const title = document.querySelector('h1');
-  const libBtn = $('open-library');
-  if (!hw || !sidebar || !sideTop || !chassis || !dock) return;
+  const brand = document.querySelector('h1.brand');
+  if (!sidebar || !sideTop || !chassis || !dock || !brand) return;
   document.body.classList.toggle('sidebar-ui', on);
+  const btns = chassis.querySelector('.tower-btns');
+  const bays = chassis.querySelectorAll('.fdd-bay');
+  bays[0].append($('l-disk0'), $('eject0'));
+  bays[1].append($('l-disk1'), $('eject1'));
   if (on) {
-    const btns = chassis.querySelector('.tower-btns');
     btns.append($('start'), $('reset'), $('hdd'));
-    const bays = chassis.querySelectorAll('.fdd-bay');
-    bays[0].append($('l-disk0'), $('eject0'));
-    bays[1].append($('l-disk1'), $('eject1'));
-    sideTop.replaceChildren(title, libBtn);
+    sideTop.replaceChildren(brand);
     sideTop.after(dock);
-    hw.hidden = true;
     sidebar.hidden = false;
   } else {
-    const d0 = document.createElement('span'); d0.className = 'drive'; d0.append($('l-disk0'), $('eject0'));
-    const d1 = document.createElement('span'); d1.className = 'drive'; d1.append($('l-disk1'), $('eject1'));
-    hw.replaceChildren(d0, d1, $('hdd'), $('start'), $('reset'));
-    document.querySelector('header').prepend(title, libBtn);
+    btns.append($('hdd'));
+    dock.querySelector('.dock-title').after(brand, $('start'), $('reset'));
     document.querySelector('footer').before(dock);
-    hw.hidden = false;
     sidebar.hidden = true;
   }
 }
 
-panel('open-settings', () => openSettings({
+const settingsHost = () => ({
   running: () => running,
-  restart: () => start(),
+  hwDirty: () => hwDirty && running,
+  applyRestart: async () => {
+    media.clearPending();
+    hwDirty = false;
+    closePanel();
+    await start(true);
+    notify(tr('設定を反映して再起動しました'));
+  },
   cpu: () => hwCpu,
-  setCpu: (v) => { hwCpu = v; setPref('cpu', v); },
+  setCpu: (v) => { hwCpu = v; setPref('cpu', v); if (running) hwDirty = true; },
   clock: () => hwClock,
-  setClock: (v) => { hwClock = v; setPref('clock', v); },
+  setClock: (v) => { hwClock = v; setPref('clock', v); if (running) hwDirty = true; },
   ram: () => hwRam,
-  setRam: (v) => { hwRam = v; setPref('ram', v); },
+  setRam: (v) => { hwRam = v; setPref('ram', v); if (running) hwDirty = true; },
   ipl: () => hwIpl,
-  setIpl: (v) => { hwIpl = v; setPref('ipl', v); },
+  setIpl: (v) => { hwIpl = v; setPref('ipl', v); if (running) hwDirty = true; },
   hasIpl30: () => !!(listedIpl30 || cachedIpl30 || config.bundled || config.media),
   keyjoy: () => keyjoy,
   setKeyjoy: (on) => {
@@ -616,6 +619,13 @@ panel('open-settings', () => openSettings({
   },
   aspect: () => aspect,
   setAspect: (mode) => { aspect = mode; setPref('aspect', mode); layout(); },
+  lang: () => lang,
+  setLang: (l) => {
+    setLang(l);
+    const url = new URL(location.href);
+    if (url.searchParams.has('lang')) { url.searchParams.set('lang', lang); history.replaceState(null, '', url); }
+    relabel();
+  },
   hasFonts: () => roms.hasFonts(),
   fontLabel: () => roms.fontLabel(),
   openFonts: () => roms.openFontsPanel(),
@@ -627,27 +637,31 @@ panel('open-settings', () => openSettings({
     // Reloading with the current ?run=<id> re-fetches and boots this software cleanly.
     location.reload();
   },
-}));
-
-const about = () => openAbout({
-  roms: roms.aboutNames(),
-  ownRoms: roms.ownRoms(),
-  savedRoms: roms.savedRoms(),
-  open: async (files) => {
-    try {
-      const list = await Promise.all(files.map(async (f) => ({ name: f.name, bytes: await read(f) })));
-      const rest = await roms.take(list);
-      about();
-      if (rest.length === list.length) status(tr('ROM が見つかりませんでした'), true);
-    } catch (err) { status(err.message, true); }
-  },
-  forget: async () => {
-    await media.flushDisks();
-    await roms.forgetSaved();
-    location.reload();
-  },
+  aboutHost: () => ({
+    roms: roms.aboutNames(),
+    ownRoms: roms.ownRoms(),
+    savedRoms: roms.savedRoms(),
+    open: async (files) => {
+      try {
+        const list = await Promise.all(files.map(async (f) => ({ name: f.name, bytes: await read(f) })));
+        const rest = await roms.take(list);
+        openUnifiedSettings();
+        if (rest.length === list.length) status(tr('ROM が見つかりませんでした'), true);
+      } catch (err) { status(err.message, true); }
+    },
+    forget: async () => {
+      await media.flushDisks();
+      await roms.forgetSaved();
+      location.reload();
+    },
+  }),
 });
-panel('open-about', about);
+
+function openUnifiedSettings(initial = null, message = '') {
+  openSettingsPanel(media.diskHost(), settingsHost(), { initial, message });
+}
+
+panel('open-settings', () => openUnifiedSettings('machine'));
 
 const focusScreen = () => { if (running && !paused()) canvas.focus(); };
 $('close-panel').onclick = closePanel;
@@ -717,12 +731,13 @@ for (const kind of Object.keys(roms.sizes)) {
 
 function relabel() {
   if (!emu) status(tr('読み込み中…'));
-  $('lang').textContent = lang === 'ja' ? 'English' : '日本語';
-  $('lang').lang = lang === 'ja' ? 'en' : 'ja';
   $('start').textContent = running ? tr('再起動') : tr('起動');
+  const libTitle = config.bundled ? tr('ソフト一覧') : tr('ゲーム一覧');
+  $('open-library').title = libTitle;
+  $('open-library').setAttribute('aria-label', libTitle);
   if (config.bundled) {
-    for (const e of [$('open-library'), $('library').querySelector('h2')]) e.textContent = tr('ソフト一覧');
-    $('library').setAttribute('aria-label', tr('ソフト一覧'));
+    $('library').querySelector('h2').textContent = libTitle;
+    $('library').setAttribute('aria-label', libTitle);
   }
   for (const d of [0, 1]) media.showDrive(d);
   media.showHdd();
@@ -734,13 +749,6 @@ function relabel() {
   if (running) status('');
   if (!$('library').hidden) openLibrary();
 }
-$('lang').onclick = () => {
-  setLang(lang === 'ja' ? 'en' : 'ja');
-  const url = new URL(location.href);
-  if (url.searchParams.has('lang')) { url.searchParams.set('lang', lang); history.replaceState(null, '', url); }
-  relabel();
-  if (running) canvas.focus();
-};
 relabel();
 
 for (const d of [0, 1]) {
@@ -794,7 +802,7 @@ try {
     hideLibrary();
     if (roms.canStart() && (media.disks[0] || media.hasHdd())) start();
   } else if (games.length) {
-    $('open-library').hidden = false;
+    $('open-library').disabled = false;
     const params = new URLSearchParams(location.search);
     const wanted = games.find((g) => g.id === (params.get('run') ?? params.get('game')));
     if (wanted && roms.canStart()) await launch(wanted);
