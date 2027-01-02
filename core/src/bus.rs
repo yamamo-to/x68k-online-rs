@@ -9,7 +9,7 @@ use crate::scc::Scc;
 use crate::sound::{Adpcm, Mixer, Opm};
 use crate::video::Video;
 use m68k::AddressBus;
-use m68k::core::memory::{BusFault, BusFaultKind};
+use m68k::core::memory::{BusFault, BusFaultKind, FastMem, FastMemRegion, MAX_FAST_MEM_REGIONS};
 
 pub const RAM_SIZE: usize = 0xc00000;
 pub const IPL_SIZE: usize = 0x20000;
@@ -98,6 +98,9 @@ pub struct Bus {
     /// When true (68040 mode), addresses >= 16 MB access `ext_ram` or raise a bus error.
     #[serde(skip)]
     pub addr_32bit: bool,
+    /// IRQ level last synchronized into `CpuCore` for `run_batch`.
+    #[serde(skip)]
+    pub(crate) batch_irq: u8,
     /// Optional TS-6BE16 / XM6i extended RAM mapped at 0x0100_0000 in 68040 mode.
     #[serde(skip)]
     pub ext_ram: Vec<u8>,
@@ -150,6 +153,7 @@ impl Bus {
             icount: 0,
             reset_overlay: false,
             addr_32bit: false,
+            batch_irq: 0,
             ext_ram: Vec::new(),
             neptune: crate::neptune::Neptune::new(),
         }
@@ -587,6 +591,43 @@ impl Bus {
 }
 
 impl AddressBus for Bus {
+    #[inline]
+    fn batch_boundary(&mut self, _retired: u32, _pc: u32, _sr: u16) -> bool {
+        self.irq.level() != self.batch_irq
+    }
+
+    fn fast_mem(&mut self) -> Option<FastMem> {
+        if self.reset_overlay {
+            let len = self.ram_end.saturating_sub(8);
+            if len >= 4 {
+                return Some(FastMem {
+                    ptr: unsafe { self.ram.as_mut_ptr().add(8) },
+                    base: 8,
+                    len,
+                });
+            }
+            return None;
+        }
+        Some(FastMem {
+            ptr: self.ram.as_mut_ptr(),
+            base: 0,
+            len: self.ram_end,
+        })
+    }
+
+    fn fast_mem_regions(&mut self) -> [Option<FastMemRegion>; MAX_FAST_MEM_REGIONS] {
+        let mut regions = [None; MAX_FAST_MEM_REGIONS];
+        if self.addr_32bit && self.ext_ram.len() >= 4 {
+            regions[0] = Some(FastMemRegion {
+                ptr: self.ext_ram.as_mut_ptr(),
+                base: 0x0100_0000,
+                len: self.ext_ram.len() as u32,
+                writable: true,
+            });
+        }
+        regions
+    }
+
     fn read_byte(&mut self, a: u32) -> u8 {
         self.rd8(a)
     }

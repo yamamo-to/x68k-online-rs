@@ -42,6 +42,8 @@ test('bundled NetBSD/x68k 10.2 GENERIC kernel mounts its X11 SCSI root on the WA
       break;
     }
   }
+  // Run past root mount into /sbin/init demand-paging to catch MMU fetch faults.
+  for (let i = 0; i < 200; i++) x.x68k_run_frame();
   x.x68k_set_render(1);
   x.x68k_run_frame();
 
@@ -59,4 +61,5 @@ test('bundled NetBSD/x68k 10.2 GENERIC kernel mounts its X11 SCSI root on the WA
   assert.ok(mounted || mem.includes('root on sd0c'), 'expected root on sd0c in dmesg');
   assert.ok(mem.includes('fd0 at fdc0 drive 0'), 'expected fd0 at fdc0 drive 0 in dmesg');
   assert.ok(mem.includes('fd1 at fdc0 drive 1'), 'expected fd1 at fdc0 drive 1 in dmesg');
+  assert.ok(!/Stray interrupt: \d+/.test(mem.toString('latin1')), 'unexpected stray interrupt in dmesg');
 });

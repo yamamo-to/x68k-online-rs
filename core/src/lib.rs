@@ -22,7 +22,7 @@ pub mod video;
 pub use bus::Bus;
 pub use loader::FAST_DISK_BYTES;
 pub use m68k;
-use m68k::{CpuCore, CpuType, CycleBatchControl, CycleBatchExit, CycleBoundaryEvent};
+use m68k::{BatchExit, CpuCore, CpuType, CycleBatchControl, CycleBatchExit, CycleBoundaryEvent};
 pub use state::StateError;
 
 /// CPU clocks run between device updates.
@@ -409,6 +409,11 @@ impl Machine {
     }
 
     fn run_cpu(&mut self, budget: i32) -> i32 {
+        // 68040 (NetBSD) uses the instruction-budgeted FastMem batch path for
+        // decoded memory-op caching, FPU fast path, and portable trace execution.
+        if self.bus.addr_32bit {
+            return self.run_cpu_batch(budget);
+        }
         let mut used = 0;
         while used < budget {
             self.cpu.set_irq(self.bus.irq.level());
@@ -440,6 +445,70 @@ impl Machine {
                 }
                 CycleBatchExit::Breakpoint { .. } => cpu.take_bkpt_exception(bus),
                 CycleBatchExit::IllegalInstruction { .. } => cpu.take_illegal_exception(bus),
+            };
+        }
+        used
+    }
+
+    fn run_cpu_batch(&mut self, budget: i32) -> i32 {
+        const CYCLES_PER_INSN: i32 = 4;
+        let mut used = 0;
+        while used < budget {
+            let lvl = self.bus.irq.level();
+            self.bus.batch_irq = lvl;
+            self.cpu.set_irq(lvl);
+            if lvl != 0 {
+                let r = self.cpu.run_for_cycles_with_boundary_hook(
+                    &mut self.bus,
+                    budget - used,
+                    |cpu, bus, _event| {
+                        let new_lvl = bus.irq.level();
+                        cpu.set_irq(new_lvl);
+                        if new_lvl == 0 {
+                            CycleBatchControl::Return
+                        } else {
+                            CycleBatchControl::Continue
+                        }
+                    },
+                );
+                used += r.cycles;
+                let (cpu, bus) = (&mut self.cpu, &mut self.bus);
+                used += match r.exit {
+                    CycleBatchExit::BudgetExhausted | CycleBatchExit::BoundaryRequested => {
+                        if r.cycles == 0 && r.instructions == 0 {
+                            return budget;
+                        }
+                        0
+                    }
+                    CycleBatchExit::Stopped => return used.max(budget),
+                    CycleBatchExit::AlineTrap { .. } => cpu.take_aline_exception(bus),
+                    CycleBatchExit::FlineTrap { .. } => cpu.take_fline_exception(bus),
+                    CycleBatchExit::TrapInstruction { trap_num } => {
+                        cpu.take_trap_exception(bus, trap_num)
+                    }
+                    CycleBatchExit::Breakpoint { .. } => cpu.take_bkpt_exception(bus),
+                    CycleBatchExit::IllegalInstruction { .. } => cpu.take_illegal_exception(bus),
+                };
+                continue;
+            }
+            let max_insns = ((budget - used + CYCLES_PER_INSN - 1) / CYCLES_PER_INSN).max(1) as u32;
+            let r = self.cpu.run_batch(&mut self.bus, max_insns, &[]);
+            used += r.instructions as i32 * CYCLES_PER_INSN;
+            let (cpu, bus) = (&mut self.cpu, &mut self.bus);
+            used += match r.exit {
+                BatchExit::BoundaryRequested => 0,
+                BatchExit::BudgetExhausted | BatchExit::WatchedPc { .. } => {
+                    if r.instructions == 0 {
+                        return budget;
+                    }
+                    0
+                }
+                BatchExit::Stopped => return used.max(budget),
+                BatchExit::AlineTrap { .. } => cpu.take_aline_exception(bus),
+                BatchExit::FlineTrap { .. } => cpu.take_fline_exception(bus),
+                BatchExit::TrapInstruction { trap_num } => cpu.take_trap_exception(bus, trap_num),
+                BatchExit::Breakpoint { .. } => cpu.take_bkpt_exception(bus),
+                BatchExit::IllegalInstruction { .. } => cpu.take_illegal_exception(bus),
             };
         }
         used

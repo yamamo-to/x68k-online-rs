@@ -59,9 +59,8 @@ checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "m68k"
-version = "0.20.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6c1080854de5f558043831bd930b150e7fb71e04faa4362760b5509e3351b088"
+version = "0.20.1"
+source = "git+https://github.com/yamamo-to/m68k-rs?rev=a94cd2a63f724e89993caaba21ca51f30b1f830e#a94cd2a63f724e89993caaba21ca51f30b1f830e"
 dependencies = [
  "serde",
  "serde-big-array",

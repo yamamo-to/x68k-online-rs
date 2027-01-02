@@ -10,3 +10,6 @@ panic = "abort"
 
 [profile.dev]
 opt-level = 2
+
+[patch.crates-io]
+m68k = { git = "https://github.com/yamamo-to/m68k-rs", rev = "a94cd2a63f724e89993caaba21ca51f30b1f830e" }
