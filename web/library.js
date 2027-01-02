@@ -1,4 +1,4 @@
-// The software catalog described by media/catalog.json (or legacy media/games.json).
+// The software catalog described by media/catalog.json.
 
 import { tr, pick } from './i18n.js';
 import { config } from './config.js';
@@ -27,32 +27,29 @@ function resolve(path, base) {
 }
 
 export async function loadGames() {
-  for (const name of ['catalog.json', 'games.json']) {
-    const url = new URL(`${config.media}${name}`, location.href);
-    try {
-      const r = await fetch(url, { cache: 'no-cache' });
-      if (!r.ok) continue;
-      const data = await r.json();
-      ipl = resolve(data.ipl, url);
-      ipl30 = resolve(data.ipl30, url);
-      const list = data.items ?? data.games ?? [];
-      // `disk` is one path, or a list of paths or { file, label }; `kernel` is an ELF kernel path.
-      games = list.filter((g) => g.id && (g.disk || g.kernel || g.hdd?.fromZip || g.hdd?.fromExe || g.scsi?.builder)).map((g) => localized({
-        ...g, id: String(g.id), title: String(g.title || g.id), cover: resolve(g.cover, url),
-        ipl: resolve(g.ipl, url),
-        kernel: resolve(g.kernel, url),
-        scsi: typeof g.scsi === 'string'
-          ? resolve(g.scsi, url)
-          : g.scsi
-            ? { ...g.scsi, driver: resolve(g.scsi.driver, url), exe: resolve(g.scsi.exe, url), wad: resolve(g.scsi.wad, url) }
-            : null,
-        hdd: g.hdd ? { ...g.hdd, fromZip: resolve(g.hdd.fromZip, url), fromExe: resolve(g.hdd.fromExe, url), baseDisk: resolve(g.hdd.baseDisk, url) } : null,
-        disks: g.disk ? [g.disk].flat().map((d) => localized({ en: d.en, label: d.label, url: resolve(d.file ?? d, url) }, 'label')) : [],
-      }, 'title', 'genre', 'note'));
-      if (!ipl30) ipl30 = games.find((g) => g.ipl && g.ipl !== ipl)?.ipl ?? null;
-      return games;
-    } catch {}
-  }
+  const url = new URL(`${config.media}catalog.json`, location.href);
+  try {
+    const r = await fetch(url, { cache: 'no-cache' });
+    if (!r.ok) return games;
+    const data = await r.json();
+    ipl = resolve(data.ipl, url);
+    ipl30 = resolve(data.ipl30, url);
+    const list = data.items ?? data.games ?? [];
+    // `disk` is one path, or a list of paths or { file, label }; `kernel` is an ELF kernel path.
+    games = list.filter((g) => g.id && (g.disk || g.kernel || g.hdd?.fromZip || g.hdd?.fromExe || g.scsi?.builder)).map((g) => localized({
+      ...g, id: String(g.id), title: String(g.title || g.id), cover: resolve(g.cover, url),
+      ipl: resolve(g.ipl, url),
+      kernel: resolve(g.kernel, url),
+      scsi: typeof g.scsi === 'string'
+        ? resolve(g.scsi, url)
+        : g.scsi
+          ? { ...g.scsi, driver: resolve(g.scsi.driver, url), exe: resolve(g.scsi.exe, url), wad: resolve(g.scsi.wad, url) }
+          : null,
+      hdd: g.hdd ? { ...g.hdd, fromZip: resolve(g.hdd.fromZip, url), fromExe: resolve(g.hdd.fromExe, url), baseDisk: resolve(g.hdd.baseDisk, url) } : null,
+      disks: g.disk ? [g.disk].flat().map((d) => localized({ en: d.en, label: d.label, url: resolve(d.file ?? d, url) }, 'label')) : [],
+    }, 'title', 'genre', 'note'));
+    if (!ipl30) ipl30 = games.find((g) => g.ipl && g.ipl !== ipl)?.ipl ?? null;
+  } catch {}
   return games;
 }
 

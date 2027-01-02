@@ -141,7 +141,7 @@ function refreshSetup() {
 function syncUrl(g) {
   document.title = g ? `${g.title} - x68k-online-rs` : 'x68k-online-rs';
   const url = new URL(location.href);
-  for (const k of ['game', 'exe', 'fd0', 'fd1', 'preset', 'cpu', 'clock', 'ram', 'ipl', 'mouse']) {
+  for (const k of ['exe', 'fd0', 'fd1', 'preset', 'cpu', 'clock', 'ram', 'ipl', 'mouse']) {
     url.searchParams.delete(k);
   }
   for (let i = 0; i < 8; i++) url.searchParams.delete(`hd${i}`);
@@ -922,7 +922,7 @@ try {
   } else if (games.length) {
     $('open-library').disabled = false;
     applyUrlMachineParams(params);
-    const wanted = games.find((g) => g.id === (params.get('run') ?? params.get('game')));
+    const wanted = games.find((g) => g.id === params.get('run'));
     if (wanted && roms.canStart()) await launch(wanted);
     // With a home page, arriving without a game is for opening one's own disks.
     else if (!config.home || !roms.canStart()) await openLibrary();

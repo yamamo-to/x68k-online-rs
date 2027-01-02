@@ -132,7 +132,7 @@ scsi = ["boot.hds"]
 
 If `media/` contains `iplrom.dat`, `cgrom.dat` and `disk.xdf`, they are loaded automatically when the page is opened through `--serve`. `media/` is ignored by Git and left out of published builds.
 
-With `media/catalog.json` (the older `media/games.json` is also accepted), a software list appears at startup. Open the page with `?run=<id>` (the older `?game=<id>` is also accepted) to start an entry directly. Paths are relative to `media/`. `"mouse": "on"` or `"mouse": "pad"` sets the default mouse mode for an entry. `disk` may be a list of files, and `en` holds English text. See `bundle/catalog.json` for an example.
+With `media/catalog.json`, a software list appears at startup. Open the page with `?run=<id>` to start an entry directly. Paths are relative to `media/`. `"mouse": "on"` or `"mouse": "pad"` sets the default mouse mode for an entry. `disk` may be a list of files, and `en` holds English text. See `bundle/catalog.json` for an example.
 
 ```json
 { "games": [ { "id": "sample", "title": "Sample", "disk": "disks/sample/disk.zip",
