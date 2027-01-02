@@ -89,7 +89,7 @@ fn text(v: &mut Video, x: u32, y: u32, c: u8) {
 
 fn chr16(v: &mut Video, n: u32, x: u32, y: u32, c: u8) {
     let a = 0xeb8000 + n * 128 + (x / 8) * 64 + y * 4 + (x % 8) / 2;
-    let b = v.bg_read(a) | if x % 2 == 0 { c << 4 } else { c };
+    let b = v.bg_read(a) | if x.is_multiple_of(2) { c << 4 } else { c };
     v.bg_write(a, b);
 }
 

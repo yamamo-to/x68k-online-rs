@@ -351,17 +351,17 @@ impl Adpcm {
     }
 
     fn fill(&mut self, buf: &mut [i16]) {
-        for out in buf.chunks_exact_mut(2) {
+        for out in buf.as_chunks_mut::<2>().0 {
             if let Some(s) = self.queue.pop_front() {
                 self.last = s;
                 if std::mem::take(&mut self.settle) {
-                    for i in 0..2 {
-                        self.filter[i].settle(s[i] as i32);
+                    for (f, &v) in self.filter.iter_mut().zip(&s) {
+                        f.settle(v as i32);
                     }
                 }
             }
-            for i in 0..2 {
-                out[i] = self.filter[i].run(self.last[i] as i32);
+            for ((o, f), &v) in out.iter_mut().zip(&mut self.filter).zip(&self.last) {
+                *o = f.run(v as i32);
             }
         }
     }

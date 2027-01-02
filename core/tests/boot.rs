@@ -72,7 +72,7 @@ fn human68k_boots_and_accepts_keys() {
     assert!(text.contains("Human68k"), "{text}");
     let (fb, w, h) = m.framebuffer();
     assert_eq!((w, h), (768, 512));
-    assert!(fb.chunks_exact(4).any(|p| p[0] > 128));
+    assert!(fb.as_chunks::<4>().0.iter().any(|p| p[0] > 128));
 }
 
 #[test]

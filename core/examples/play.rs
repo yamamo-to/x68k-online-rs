@@ -98,7 +98,7 @@ fn main() {
             ("s", name) => {
                 let (fb, w, h) = m.framebuffer();
                 let mut ppm = format!("P6\n{w} {h}\n255\n").into_bytes();
-                for px in fb.chunks_exact(4) {
+                for px in fb.as_chunks::<4>().0 {
                     ppm.extend_from_slice(&px[..3]);
                 }
                 fs::write(format!("{}.ppm", &name[1..]), ppm).unwrap();

@@ -52,7 +52,7 @@ fn main() {
     eprintln!("end: pc={:06x} halted={}", m.cpu.pc, m.cpu.is_halted());
     let (fb, w, h) = m.framebuffer();
     let mut ppm = format!("P6\n{w} {h}\n255\n").into_bytes();
-    for px in fb.chunks_exact(4) {
+    for px in fb.as_chunks::<4>().0 {
         ppm.extend_from_slice(&px[..3]);
     }
     fs::write(out, ppm).unwrap();

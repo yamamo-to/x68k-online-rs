@@ -94,7 +94,9 @@ fn shot(m: &mut Machine) -> Shot {
     m.render = false;
     let (fb, w, h) = m.framebuffer();
     let px = fb
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|p| [p[0] as i32, p[1] as i32, p[2] as i32])
         .collect();
     Shot { px, size: (w, h) }

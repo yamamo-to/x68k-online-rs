@@ -436,7 +436,7 @@ impl Video {
         self.compose(&mut l, w, y);
         let lv = &self.level;
         let out = &mut self.fb[y * w * 4..(y + 1) * w * 4];
-        for (px, &c) in out.chunks_exact_mut(4).zip(&l.out[..w]) {
+        for (px, &c) in out.as_chunks_mut::<4>().0.iter_mut().zip(&l.out[..w]) {
             let c = c as usize;
             let i = c & 1;
             px[0] = lv[(((c >> 6) & 31) << 1) | i];

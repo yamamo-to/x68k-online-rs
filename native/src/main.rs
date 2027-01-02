@@ -24,6 +24,7 @@ use x68k_core::Machine;
 const SHIFT: u8 = 0x70;
 const ENTER: u8 = 0x1d;
 const SPACE: u8 = 0x35;
+#[cfg(target_os = "linux")]
 const ESC: u8 = 0x01;
 const BS: u8 = 0x0f;
 const UP: u8 = 0x3c;
@@ -32,16 +33,28 @@ const LEFT: u8 = 0x3b;
 const RIGHT: u8 = 0x3d;
 
 // Linux evdev codes printed on the RG40XX V. The firmware reports A as 304.
+#[cfg(target_os = "linux")]
 const EV_A: u16 = 304;
+#[cfg(target_os = "linux")]
 const EV_B: u16 = 305;
+#[cfg(target_os = "linux")]
 const EV_Y: u16 = 306;
+#[cfg(target_os = "linux")]
 const EV_X: u16 = 307;
+#[cfg(target_os = "linux")]
 const EV_L: u16 = 308;
+#[cfg(target_os = "linux")]
 const EV_R: u16 = 309;
+#[cfg(target_os = "linux")]
 const EV_SELECT: u16 = 310;
+#[cfg(target_os = "linux")]
 const EV_START: u16 = 311;
+#[cfg(target_os = "linux")]
 const EV_MENU: u16 = 312;
+#[cfg(target_os = "linux")]
+#[allow(dead_code)]
 const EV_L2: u16 = 314;
+#[cfg(target_os = "linux")]
 const EV_R2: u16 = 315;
 
 const ROWS: [&str; 4] = ["abcdefghijklm", "nopqrstuvwxyz", "0123456789", " -.,/"];
@@ -328,7 +341,7 @@ fn run() -> Result<(), String> {
             std::thread::sleep(Duration::from_millis(2));
         }
 
-        let draw = hurry || frames % 2 == 0 || shown == 0;
+        let draw = hurry || frames.is_multiple_of(2) || shown == 0;
         machine.render = draw;
         machine.run_frame();
         let samples = machine.take_audio();
@@ -497,7 +510,7 @@ fn poll_desktop(
             continue;
         }
         let key = unsafe { raw.key };
-        let Some(code) = Keycode::from_i32(key.keysym.sym as i32) else { continue };
+        let Some(code) = Keycode::from_i32(key.keysym.sym) else { continue };
         if kind == sdl2::sys::SDL_EventType::SDL_KEYDOWN as u32 {
             if key.repeat != 0 {
                 continue;
@@ -515,6 +528,7 @@ fn poll_desktop(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn present<'a>(
     canvas: &mut Canvas<Window>,
     creator: &'a sdl2::render::TextureCreator<sdl2::video::WindowContext>,
@@ -744,7 +758,7 @@ fn blit_char(canvas: &mut Canvas<Window>, font: &[u8], ch: char, x: i32, y: i32,
 fn save_ppm(path: &Path, machine: &Machine) -> Result<(), String> {
     let (fb, w, h) = machine.framebuffer();
     let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
-    for px in fb.chunks_exact(4) {
+    for px in fb.as_chunks::<4>().0 {
         out.extend_from_slice(&px[..3]);
     }
     fs::write(path, out).map_err(|e| e.to_string())
@@ -898,6 +912,7 @@ fn desktop_key(k: Keycode) -> Option<u8> {
     })
 }
 
+#[cfg(target_os = "linux")]
 fn char_key(ch: char) -> Option<(u8, bool)> {
     let rows = [
         (0x02, "1234567890-"),
@@ -918,6 +933,7 @@ struct Keyboard {
     col: usize,
 }
 
+#[cfg(target_os = "linux")]
 impl Keyboard {
     fn ch(&self) -> char {
         let row = ROWS[self.row];
@@ -927,6 +943,7 @@ impl Keyboard {
 
 #[derive(Default)]
 struct Pad {
+    #[cfg(target_os = "linux")]
     bits: u8,
 }
 
@@ -940,6 +957,7 @@ struct Input {
     #[cfg(target_os = "linux")]
     files: Vec<fs::File>,
     quit: bool,
+    #[cfg(target_os = "linux")]
     held: Vec<u16>,
 }
 
@@ -952,10 +970,10 @@ impl Input {
             for e in dir.flatten() {
                 let name = e.file_name();
                 let name = name.to_string_lossy();
-                if name.starts_with("event") {
-                    if let Ok(file) = open_input(&e.path()) {
-                        files.push(file);
-                    }
+                if name.starts_with("event")
+                    && let Ok(file) = open_input(&e.path())
+                {
+                    files.push(file);
                 }
             }
         }
@@ -963,6 +981,7 @@ impl Input {
             #[cfg(target_os = "linux")]
             files,
             quit: false,
+            #[cfg(target_os = "linux")]
             held: Vec::new(),
         }
     }
@@ -993,6 +1012,8 @@ impl Input {
         let _ = (machine, keys, pad, paused, menu, fast);
     }
 
+    #[cfg(target_os = "linux")]
+    #[allow(clippy::too_many_arguments)]
     fn button(&mut self, machine: &mut Machine, keys: &mut Keyboard, pad: &mut Pad, paused: &mut bool, menu: &mut Menu, fast: &mut bool, code: u16, down: bool) {
         if down {
             if self.held.contains(&code) {
@@ -1094,6 +1115,7 @@ impl Input {
         }
     }
 
+    #[cfg(target_os = "linux")]
     fn choose(&mut self, machine: &mut Machine, keys: &mut Keyboard, pad: &mut Pad, paused: &mut bool, menu: &mut Menu) {
         match menu.index {
             0 => {}
@@ -1106,6 +1128,8 @@ impl Input {
         let _ = pad;
     }
 
+    #[cfg(target_os = "linux")]
+    #[allow(clippy::too_many_arguments)]
     fn hat(&mut self, machine: &mut Machine, keys: &mut Keyboard, pad: &mut Pad, paused: &mut bool, menu: &mut Menu, axis: u16, value: i32) {
         if menu.open {
             if value == 0 || axis != 17 {
@@ -1143,6 +1167,7 @@ impl Input {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn hold(machine: &mut Machine, pad: &mut Pad) {
     pad.bits = 0;
     machine.joystick(0, 0);
@@ -1151,6 +1176,7 @@ fn hold(machine: &mut Machine, pad: &mut Pad) {
     machine.key(0x64, false);
 }
 
+#[cfg(target_os = "linux")]
 fn tap(machine: &mut Machine, code: u8) {
     machine.key(code, true);
     machine.key(code, false);

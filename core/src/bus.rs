@@ -247,19 +247,19 @@ impl Bus {
         let dest = cpu.dar[9];
         let mut id = (cpu.dar[2] & 0xff) as usize;
         while id < crate::scsi::IDS {
-            if let Some(driver) = self.scsi.disks[id].as_ref().and_then(crate::scsi::driver_image) {
-                if self.ram_write(dest, &driver) {
-                    let base = dest;
-                    for off in [6usize, 10] {
-                        let at = (base as usize) + off;
-                        if at + 4 <= self.ram.len() {
-                            let ptr = u32::from_be_bytes(self.ram[at..at + 4].try_into().unwrap());
-                            self.ram[at..at + 4].copy_from_slice(&ptr.wrapping_add(base).to_be_bytes());
-                        }
+            if let Some(driver) = self.scsi.disks[id].as_ref().and_then(crate::scsi::driver_image)
+                && self.ram_write(dest, &driver)
+            {
+                let base = dest;
+                for off in [6usize, 10] {
+                    let at = (base as usize) + off;
+                    if at + 4 <= self.ram.len() {
+                        let ptr = u32::from_be_bytes(self.ram[at..at + 4].try_into().unwrap());
+                        self.ram[at..at + 4].copy_from_slice(&ptr.wrapping_add(base).to_be_bytes());
                     }
-                    cpu.dar[2] = (id + 1) as u32;
-                    return;
                 }
+                cpu.dar[2] = (id + 1) as u32;
+                return;
             }
             id += 1;
         }
@@ -323,7 +323,7 @@ impl Bus {
                     return u32::MAX;
                 }
                 let n = (d(3) & 0xff) as usize;
-                let mut inq = vec![0u8; 36];
+                let mut inq = [0u8; 36];
                 inq[1] = 0x00;
                 inq[2] = 0x02;
                 inq[3] = 0x02;

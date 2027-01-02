@@ -278,13 +278,13 @@ fn opm_timer_periods() {
             opm_write(&mut o, r, v);
         }
         opm_write(&mut o, 0x14, ctrl);
-        let mut t = 0;
+        let mut t = 0i32;
         while o.timer(10) == 0 {
             t += 10;
             assert!(t < 2_000_000);
         }
         t += 10;
-        assert!((t - expect as i32).abs() <= 20, "{t} vs {expect}");
+        assert!((t - expect).abs() <= 20, "{t} vs {expect}");
         assert_ne!(o.status(), 0);
         opm_write(&mut o, 0x14, 0x30);
         assert_eq!(o.status(), 0);

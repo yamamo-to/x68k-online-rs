@@ -26,8 +26,8 @@ pub fn blank_disk() -> Vec<u8> {
 
 fn fingerprint(data: &[u8]) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325 ^ data.len() as u64;
-    for w in data.chunks_exact(8) {
-        h = (h ^ u64::from_le_bytes(w.try_into().unwrap())).wrapping_mul(0x100_0000_01b3);
+    for &w in data.as_chunks::<8>().0 {
+        h = (h ^ u64::from_le_bytes(w)).wrapping_mul(0x100_0000_01b3);
         h ^= h >> 29;
     }
     h

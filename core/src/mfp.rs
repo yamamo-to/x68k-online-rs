@@ -167,7 +167,7 @@ impl Mfp {
 
     /// Advance the delay-mode timers by `clock` ticks of the 10 MHz base clock.
     pub fn timer(&mut self, clock: i32, irq: &mut Irq) {
-        for chan in 0..4 {
+        for (chan, &irq_no) in TIMER_INT.iter().enumerate() {
             let mode = match chan {
                 2 => self.regs[TCDCR] >> 4,
                 3 => self.regs[TCDCR],
@@ -184,7 +184,7 @@ impl Mfp {
                 *r = r.wrapping_sub(1);
                 if *r == 0 {
                     *r = self.reload[chan];
-                    self.int(TIMER_INT[chan], irq);
+                    self.int(irq_no, irq);
                 }
             }
         }

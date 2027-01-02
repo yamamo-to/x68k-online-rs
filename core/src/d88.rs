@@ -140,7 +140,7 @@ pub fn write(d: &mut [u8], at: usize, buf: &[u8], deleted: bool) -> bool {
 pub fn format(d: &[u8], index: &Index, trk: usize, ids: &[u8], fill: u8) -> Option<Vec<u8>> {
     let num = ids.len() / 4;
     let mut fresh = Vec::new();
-    for s in ids.chunks_exact(4) {
+    for s in ids.as_chunks::<4>().0 {
         if s[3] > 7 {
             return None;
         }

@@ -882,7 +882,7 @@ impl Synth {
             return;
         }
         lfo &= !self.hold_lfo;
-        for out in buf.chunks_exact_mut(2) {
+        for out in buf.as_chunks_mut::<2>().0 {
             self.lfo();
             let mut sum = [0i32; 4];
             for (i, &on) in active.iter().enumerate() {
