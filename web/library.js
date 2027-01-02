@@ -7,6 +7,8 @@ import { $, el } from './ui.js';
 export let games = [];
 // IPL ROM named by catalog.json, if any.
 export let ipl = null;
+// Optional X68030 IPL ROM URL discovered from catalog.json.
+export let ipl30 = null;
 
 /** Adds getters that return the English text under `en` when there is one. */
 export function localized(o, ...keys) {
@@ -32,6 +34,7 @@ export async function loadGames() {
       if (!r.ok) continue;
       const data = await r.json();
       ipl = resolve(data.ipl, url);
+      ipl30 = resolve(data.ipl30, url);
       const list = data.items ?? data.games ?? [];
       // `disk` is one path, or a list of paths or { file, label }; `kernel` is an ELF kernel path.
       games = list.filter((g) => g.id && (g.disk || g.kernel || g.hdd?.fromZip || g.scsi?.builder)).map((g) => localized({
@@ -46,6 +49,7 @@ export async function loadGames() {
         hdd: g.hdd ? { ...g.hdd, fromZip: resolve(g.hdd.fromZip, url), baseDisk: resolve(g.hdd.baseDisk, url) } : null,
         disks: g.disk ? [g.disk].flat().map((d) => localized({ en: d.en, label: d.label, url: resolve(d.file ?? d, url) }, 'label')) : [],
       }, 'title', 'genre', 'note'));
+      if (!ipl30) ipl30 = games.find((g) => g.ipl && g.ipl !== ipl)?.ipl ?? null;
       return games;
     } catch {}
   }

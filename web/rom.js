@@ -26,8 +26,10 @@ export function createRoms(host) {
   const romKind = (f) => (f.bytes && Object.keys(ROM_SIZES).find((k) => f.bytes.length === ROM_SIZES[k] && !ANY_DISK_EXT.test(f.name))) || null;
 
   function showFont() {
-    $('open-fonts').hidden = !hasFonts(!!roms.cgrom);
-    $('open-fonts').textContent = tr('フォント: {0}', currentFont().label);
+    const el = $('open-fonts');
+    if (!el) return;
+    el.hidden = !hasFonts(!!roms.cgrom);
+    el.textContent = tr('フォント: {0}', currentFont().label);
   }
 
   function accept(kind, bytes, name) {
@@ -121,6 +123,8 @@ export function createRoms(host) {
     loadInitial,
     showFont,
     openFontsPanel,
+    hasFonts: () => hasFonts(!!roms.cgrom),
+    fontLabel: () => currentFont().label,
     forgetSaved,
     ipl: () => roms.ipl,
     cgrom: () => font ?? roms.cgrom,

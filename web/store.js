@@ -32,6 +32,41 @@ export const store = {
     return {};
   }),
   keys: (s) => tx(s, 'readonly', (o) => o.getAllKeys()),
+  async clearGame(id) {
+    const tag = `game:${id}`;
+    const diskKeys = (await tx('disks', 'readonly', (o) => o.getAllKeys()).catch(() => [])).filter((k) =>
+      k.startsWith(`${tag}/`)
+      || k === `hdd:${tag}` || k === `hddb:${tag}` || k.startsWith(`hddc:${tag}/`)
+      || k === `scsi:${tag}` || k === `scsib:${tag}` || k.startsWith(`scsic:${tag}/`),
+    );
+    if (diskKeys.length) await store.batch('disks', [], diskKeys);
+    const stateKeys = (await tx('states', 'readonly', (o) => o.getAllKeys()).catch(() => [])).filter((k) =>
+      k.startsWith(`${tag}#`),
+    );
+    if (stateKeys.length) await store.batch('states', [], stateKeys);
+    for (const p of ['mouse', 'hdd', 'scsi']) {
+      const m = pref(p, null);
+      if (m && typeof m === 'object' && tag in m) {
+        delete m[tag];
+        setPref(p, m);
+      }
+    }
+  },
+  async clearAll() {
+    if (db) {
+      try { (await db).close(); } catch {}
+      db = null;
+    }
+    await new Promise((resolve) => {
+      const req = indexedDB.deleteDatabase('x68k-rs');
+      req.onsuccess = req.onerror = req.onblocked = () => resolve();
+    });
+    try {
+      for (const k of Object.keys(localStorage)) {
+        if (k.startsWith('x68k-rs-')) localStorage.removeItem(k);
+      }
+    } catch {}
+  },
 };
 
 export function pref(key, fallback) {

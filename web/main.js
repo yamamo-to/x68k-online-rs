@@ -6,12 +6,13 @@ import { openControls } from './controls.js';
 import { modeFor, saveMode } from './mouse.js';
 import { store, pref, setPref } from './store.js';
 import { DISK_EXT, HDD_EXT, HDS_EXT, ROM_EXT, isArchive, unpack, gunzip, byName } from './files.js';
-import { games, ipl as listedIpl, loadGames, showLibrary } from './library.js';
+import { games, ipl as listedIpl, ipl30 as listedIpl30, loadGames, showLibrary } from './library.js';
 import { openStates } from './states.js';
 import { registerBuiltHdd } from './hdd.js';
 import { buildSxWindowHdd, buildLinuxHdd, buildXcHdd } from './sasi-build.js';
 import { buildDoomScsi, patchFloppyAutoexec } from './scsi-build.js';
 import { openFileExchange } from './file-panel.js';
+import { openSettings } from './settings-panel.js';
 import { createHud } from './hud.js';
 import { createInput } from './input.js';
 import { createRoms } from './rom.js';
@@ -30,8 +31,18 @@ let gameIpl = null; // Per-game IPL ROM override (e.g. X68030 IPLROM30.DAT).
 let kernel = null; // Direct-boot ELF kernel bytes, if any.
 let kernelBootdev = 0;
 
-let emu = null, running = false, fast = false, lastPaused = false, lastInputBusy = false;
+let emu = null, running = false, fast = false, lastPaused = false, lastInputBusy = false, clearing = false;
 let last = 0, flushAt = 0, holdUntil = 0, loading = false;
+let keyjoy = localStorage.getItem('x68k-rs-keyjoy') === '1';
+let hudEnabled = localStorage.getItem('x68k-rs-hud') === '1';
+let aspect = pref('aspect', '4:3');
+if (!['4:3', 'native', 'stretch'].includes(aspect)) aspect = '4:3';
+let hwCpu = Number(pref('cpu', 0)) || 0;
+let hwClock = Number(pref('clock', 0)) || 0;
+let hwRam = Number(pref('ram', 0)) || 0;
+let hwIpl = pref('ipl', 'auto');
+if (!['auto', 'ipl10', 'ipl30'].includes(hwIpl)) hwIpl = 'auto';
+let cachedIpl30 = null;
 const net = new NetBridge(config.netWs, (frame) => emu?.netRx(frame));
 
 function status(text, error = false, hold = error) {
@@ -93,6 +104,7 @@ const input = createInput(canvas, {
   running: () => running,
   paused,
   game: () => game,
+  keyjoy: () => keyjoy,
 });
 
 function ready() {
@@ -342,18 +354,40 @@ function setFast(on) {
   $('fast').setAttribute('aria-pressed', fast);
 }
 
+async function resolveIpl() {
+  if (hwIpl === 'ipl10') return roms.ipl();
+  if (hwIpl === 'ipl30') {
+    if (!cachedIpl30) {
+      const candidates = [
+        listedIpl30,
+        new URL(`${config.media}iplrom30.dat`, location.href).href,
+        new URL(`${config.media}sharp/X68BIOS3.LZH`, location.href).href,
+      ].filter(Boolean);
+      for (const u of candidates) {
+        try {
+          const raw = await fetchBytes(u);
+          const [f] = isArchive(raw) ? await unpack(raw, ROM_EXT) : [{ bytes: raw }];
+          if (f?.bytes?.length === roms.sizes.ipl) { cachedIpl30 = f.bytes; break; }
+        } catch {}
+      }
+    }
+    if (cachedIpl30) return cachedIpl30;
+  }
+  return gameIpl ?? roms.ipl();
+}
+
 // `discard` skips saving when the caller has already saved or replaced the disks.
 async function start(discard = false) {
   if (!discard) await media.flushDisks();
   const now = new Date();
   const mac = kernel && net.configured ? localMac() : null;
   const res = await emu.start({
-    ipl: gameIpl ?? roms.ipl(),
+    ipl: await resolveIpl(),
     cgrom: roms.cgrom(),
     unixTime: Math.floor(now.getTime() / 1000) - now.getTimezoneOffset() * 60,
-    cpu: game?.cpu ?? 0,
-    ram: game?.ram ?? 0,
-    clock: game?.clock ?? 0,
+    cpu: hwCpu || (game?.cpu ?? 0),
+    ram: hwRam || (game?.ram ?? 0),
+    clock: hwClock || (game?.clock ?? 0),
     fastLoad: media.fastLoad(),
     disks: media.disks.map((d) => d?.bytes ?? null),
     hdds: media.hddStartList(),
@@ -390,9 +424,8 @@ async function start(discard = false) {
 }
 
 function layout() {
-  const mode = $('aspect').value;
-  canvas.classList.toggle('stretch', mode === 'stretch');
-  canvas.style.setProperty('--ratio', mode === 'native' ? canvas.width / canvas.height : 4 / 3);
+  canvas.classList.toggle('stretch', aspect === 'stretch');
+  canvas.style.setProperty('--ratio', aspect === 'native' ? canvas.width / canvas.height : 4 / 3);
 }
 
 function drawFrame(buf, w, h, stats) {
@@ -498,7 +531,52 @@ panel('open-states', () => openStates(createStateHost({
 panel('open-disks', () => media.openDisks());
 panel('open-files', () => openFileExchange(media.fileHost()));
 panel('hdd', () => media.openDisks());
-panel('open-keys', () => openControls(input.hint));
+panel('open-settings', () => openSettings({
+  running: () => running,
+  restart: () => start(),
+  cpu: () => hwCpu,
+  setCpu: (v) => { hwCpu = v; setPref('cpu', v); },
+  clock: () => hwClock,
+  setClock: (v) => { hwClock = v; setPref('clock', v); },
+  ram: () => hwRam,
+  setRam: (v) => { hwRam = v; setPref('ram', v); },
+  ipl: () => hwIpl,
+  setIpl: (v) => { hwIpl = v; setPref('ipl', v); },
+  hasIpl30: () => !!(listedIpl30 || cachedIpl30 || config.bundled || config.media),
+  keyjoy: () => keyjoy,
+  setKeyjoy: (on) => {
+    keyjoy = on;
+    localStorage.setItem('x68k-rs-keyjoy', on ? '1' : '0');
+    input.hint();
+  },
+  mouse: () => input.mouse.mode,
+  setMouse: (mode) => {
+    input.setMouse(mode);
+    saveMode(game, input.mouse.mode);
+  },
+  openKeys: () => openControls(input.hint),
+  aspect: () => aspect,
+  setAspect: (mode) => { aspect = mode; setPref('aspect', mode); layout(); },
+  hasFonts: () => roms.hasFonts(),
+  fontLabel: () => roms.fontLabel(),
+  openFonts: () => roms.openFontsPanel(),
+  gameTitle: () => game?.title ?? null,
+  clearGame: async () => {
+    if (!game) return;
+    clearing = true;
+    await store.clearGame(game.id);
+    // Reloading with the current ?run=<id> re-fetches and boots this software cleanly.
+    location.reload();
+  },
+  clearStorage: async () => {
+    clearing = true;
+    await store.clearAll();
+    const url = new URL(location.href);
+    url.searchParams.delete('run');
+    url.searchParams.delete('game');
+    location.replace(url.href);
+  },
+}));
 
 const about = () => openAbout({
   roms: roms.aboutNames(),
@@ -519,40 +597,21 @@ const about = () => openAbout({
   },
 });
 panel('open-about', about);
-panel('open-fonts', () => roms.openFontsPanel());
 
 const focusScreen = () => { if (running && !paused()) canvas.focus(); };
 $('close-panel').onclick = closePanel;
 $('panel').addEventListener('click', (e) => { if (e.target === $('panel')) closePanel(); });
 $('panel').addEventListener('close', focusScreen);
 
-$('mouse').onchange = () => {
-  input.setMouse($('mouse').value);
-  saveMode(game, input.mouse.mode);
-  if (running) canvas.focus();
-};
 input.setMouse(modeFor(null));
-
-$('keyjoy').checked = localStorage.getItem('x68k-rs-keyjoy') === '1';
-$('keyjoy').onchange = () => {
-  localStorage.setItem('x68k-rs-keyjoy', $('keyjoy').checked ? '1' : '0');
-  input.hint();
-  if (running) canvas.focus();
-};
-
-const hudSaved = localStorage.getItem('x68k-rs-hud') === '1';
-$('hud-toggle').checked = hudSaved;
-hud.setEnabled(hudSaved);
+$('hud-toggle').checked = hudEnabled;
+hud.setEnabled(hudEnabled);
 $('hud-toggle').onchange = () => {
-  const on = $('hud-toggle').checked;
-  localStorage.setItem('x68k-rs-hud', on ? '1' : '0');
-  hud.setEnabled(on);
+  hudEnabled = $('hud-toggle').checked;
+  localStorage.setItem('x68k-rs-hud', hudEnabled ? '1' : '0');
+  hud.setEnabled(hudEnabled);
   if (running) canvas.focus();
 };
-
-$('aspect').value = pref('aspect', '4:3');
-if (!$('aspect').value) $('aspect').value = '4:3';
-$('aspect').onchange = () => { setPref('aspect', $('aspect').value); layout(); if (running) canvas.focus(); };
 layout();
 $('fullscreen').hidden = !document.fullscreenEnabled;
 $('fullscreen').onclick = () => {
@@ -637,8 +696,8 @@ addEventListener('drop', async (e) => {
   if (!running && roms.canStart() && (media.disks[0] || media.hasHdd()) && (media.disks[0] !== before || [...media.mounted, ...media.mountedScsi].map((h) => h?.key ?? '').join() !== beforeHdd || !could)) start();
 });
 
-addEventListener('pagehide', () => media.flushDisks());
-document.addEventListener('visibilitychange', () => { if (document.hidden) media.flushDisks(); });
+addEventListener('pagehide', () => { if (!clearing) media.flushDisks(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && !clearing) media.flushDisks(); });
 
 // ---- Boot ----
 

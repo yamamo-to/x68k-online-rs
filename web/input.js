@@ -38,7 +38,7 @@ export function createInput(canvas, host) {
           : tr('画面をクリックするとマウスを操作できます'));
     }
     if (mouse.mode === 'pad') parts.push(tr('{0} でポインタを移動、{1} で左クリック、{2} で右クリック', k.slice(0, 4).join(' '), k[4], k[5]));
-    else if ($('keyjoy').checked) parts.push(tr('{0} で移動、{1} と {2} でボタン', k.slice(0, 4).join(' '), k[4], k[5]));
+    else if (host.keyjoy()) parts.push(tr('{0} で移動、{1} と {2} でボタン', k.slice(0, 4).join(' '), k[4], k[5]));
     if (padCount) parts.push(tr('ゲームパッド {0} 台を接続中', padCount));
     $('hint').textContent = parts.join(tr('　／　')) || tr('ドライブ 0 で 2 つのファイルか ZIP を選ぶと、両方のドライブに入ります。');
   }
@@ -62,7 +62,7 @@ export function createInput(canvas, host) {
 
   function setMouse(mode) {
     releaseAll();
-    $('mouse').value = mode;
+    if ($('mouse')) $('mouse').value = mode;
     mouse.setMode(mode);
     hint();
   }
@@ -85,7 +85,7 @@ export function createInput(canvas, host) {
   function press(e) {
     if (!host.running() || e.metaKey) return;
     const x = host.core();
-    const action = ($('keyjoy').checked || mouse.mode === 'pad') && keyAction(e.code);
+    const action = (host.keyjoy() || mouse.mode === 'pad') && keyAction(e.code);
     let k;
     if (action) {
       e.preventDefault();

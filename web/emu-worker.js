@@ -258,7 +258,8 @@ async function handleRpc(cmd, p) {
       stage(p.ipl); x.x68k_load_rom(0);
       stage(p.cgrom); x.x68k_load_rom(1);
       if (x.x68k_create(p.unixTime) !== 0) return { result: { ok: false, error: 'rom' } };
-      if (p.cpu === 68030) x.x68k_set_cpu_68030(1);
+      if (p.cpu === 68040 && x.x68k_set_cpu_68040) x.x68k_set_cpu_68040(1);
+      else if (p.cpu === 68030) x.x68k_set_cpu_68030(1);
       if (p.ram) x.x68k_set_ram_mb(p.ram);
       if (p.clock) x.x68k_set_clock_mhz(p.clock);
       x.x68k_set_fast_load(p.fastLoad ? 1 : 0);
@@ -282,6 +283,7 @@ async function handleRpc(cmd, p) {
       if (p.kernel) {
         stage(p.kernel);
         if (!x.x68k_boot_kernel(p.bootdev >>> 0, 0)) return { result: { ok: false, error: 'kernel' } };
+        if (p.clock) x.x68k_set_clock_mhz(p.clock);
         if (p.mac && x.x68k_net_set_mac) {
           x.x68k_net_set_mac(p.mac[0], p.mac[1], p.mac[2], p.mac[3], p.mac[4], p.mac[5]);
         }

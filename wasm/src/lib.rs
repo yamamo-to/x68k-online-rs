@@ -191,6 +191,11 @@ pub extern "C" fn x68k_set_cpu_68030(on: u32) {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn x68k_set_cpu_68040(on: u32) {
+    machine(|m| m.set_cpu_68040(on != 0))
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn x68k_clock_mhz() -> u32 {
     machine(|m| m.clock_mhz.max(0) as u32)
 }
@@ -208,9 +213,14 @@ pub extern "C" fn x68k_set_clock_mhz(mhz: u32) {
 #[unsafe(no_mangle)]
 pub extern "C" fn x68k_set_ram_mb(mb: u32) {
     machine(|m| {
-        let size = mb.clamp(1, 12) << 20;
+        let main_mb = mb.clamp(1, 12);
+        let size = main_mb << 20;
         m.ram_size = size;
         m.bus.set_ram_size(size);
+        if m.bus.addr_32bit {
+            let ext_mb = mb.saturating_sub(12).min(64) as usize;
+            m.bus.ext_ram = if ext_mb > 0 { vec![0; ext_mb << 20] } else { Vec::new() };
+        }
         m.reset();
     })
 }

@@ -141,3 +141,5 @@ pre.doc { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; ove
   .keys .bind { padding: 5px 4px; white-space: normal; }
 }
 .actions + .note { margin-top: 8px; }
+.setting-row { min-height: 30px; }
+.setting-row select { min-width: 170px; }
