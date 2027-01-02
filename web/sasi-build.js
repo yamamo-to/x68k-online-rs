@@ -490,7 +490,7 @@ export function buildExeHdd(humanFloppy, exeName, exeBytes, size = SASI_20MB) {
     else tree.push(entry);
   };
   put(exeName, exeBytes);
-  put('CONFIG.SYS', new TextEncoder().encode('FILES=20\r\nBUFFERS=20\r\nLASTDRIVE=Z:\r\n'));
+  put('CONFIG.SYS', new TextEncoder().encode('FILES=20\r\nBUFFERS=20\r\nLASTDRIVE=Z:\r\nDEVICE=\\SYS\\FLOAT2.X\r\n'));
   put('AUTOEXEC.BAT', new TextEncoder().encode(`ECHO OFF\r\n${exeName}\r\n`));
   return buildSasiImage(tree, size);
 }
