@@ -277,7 +277,7 @@ function writePartBoot(buf, off, { partSectors, spf, partStartBlock, humanBlock,
 }
 
 /** Formats a FAT16 Human68k SASI HDD image containing `tree`. */
-export function buildSasiImage(tree, size = SASI_20MB) {
+export function buildSasiImage(tree, size = SASI_20MB, volName = 'SX-WINDOW31') {
   const totalBlocks = Math.floor(size / BLOCK);
   const partBlocks = ((totalBlocks - PART_START_BLOCK) & ~3);
   const partSectors = partBlocks / 4;
@@ -382,8 +382,7 @@ export function buildSasiImage(tree, size = SASI_20MB) {
   let rootPos = 0;
   const vol = new Uint8Array(32);
   vol.fill(0x20, 0, 11);
-  const volName = 'SX-WINDOW31';
-  for (let i = 0; i < volName.length; i++) vol[i] = volName.charCodeAt(i);
+  for (let i = 0; i < Math.min(volName.length, 11); i++) vol[i] = volName.charCodeAt(i);
   vol[11] = 0x08;
   img.set(vol, rootOff + rootPos);
   rootPos += 32;
@@ -524,4 +523,9 @@ export function buildXcHdd(floppies, size = SASI_20MB) {
     '',
   ].join('\r\n'));
   return buildSasiImage(tree, size);
+}
+
+/** Builds a clean, Human68k FAT16-formatted empty SASI hard disk image (.hdf). */
+export function buildBlankSasiHdd(size = SASI_20MB) {
+  return buildSasiImage([], size, 'USER-HDD');
 }

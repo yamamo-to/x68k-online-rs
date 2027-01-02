@@ -588,6 +588,20 @@ impl Bus {
             self.sram[8..12].copy_from_slice(&size.to_be_bytes());
         }
     }
+
+    /// Ensures the SRAM SASI drive count (`$ED005A`) covers every attached SASI
+    /// slot once the IPL ROM has initialized SRAM, so Human68k / SX-Window
+    /// automatically recognizes additional hard disks without running SWITCH.X.
+    pub fn sync_sasi_sram(&mut self) {
+        let Some(last) = self.sasi.disks.iter().rposition(Option::is_some) else {
+            return;
+        };
+        let need = (last + 1).min(15) as u8;
+        let cur = self.sram[0x5a];
+        if cur != 0xff && cur < need {
+            self.sram[0x5a] = need;
+        }
+    }
 }
 
 impl AddressBus for Bus {

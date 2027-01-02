@@ -584,6 +584,7 @@ impl Machine {
 
     pub fn run_frame(&mut self) {
         self.bus.set_ram_size(self.ram_size);
+        self.bus.sync_sasi_sram();
         self.bus.video.begin_frame();
         self.bus.video.vline = 0;
         let div = self.clock_mhz.max(1);

@@ -305,16 +305,16 @@ async function launch(g) {
     kernelBootdev = Number(g.bootdev ?? 0) >>> 0;
     setGame(g);
     media.mounted.fill(null);
-    media.mounted[0] = attached;
+    attached.forEach((h, i) => { if (h && i < media.mounted.length) media.mounted[i] = h; });
     media.mountedScsi.fill(null);
     attachedScsi.forEach((h, i) => { if (h && i < media.mountedScsi.length) media.mountedScsi[i] = h; });
     media.showHdd();
-    const bootHdd = !!((g.hdd?.fromDisks || g.hdd?.fromZip) && attached);
+    const bootHdd = !!((g.hdd?.fromDisks || g.hdd?.fromZip) && attached.length);
     for (const d of [0, 1]) { media.disks[d] = bootHdd ? null : (media.set[d] ?? null); media.showDrive(d); }
     await media.loadBlanks();
     hideLibrary();
     await start(true);
-    if (media.set.some((m) => m.savedAt) || attached?.savedAt || attachedScsi.some((h) => h?.savedAt)) {
+    if (media.set.some((m) => m.savedAt) || attached.some((h) => h?.savedAt) || attachedScsi.some((h) => h?.savedAt)) {
       notify(tr('前回保存したディスクを読み込みました'));
     }
   } catch (err) {
@@ -381,6 +381,7 @@ async function resolveIpl() {
 // `discard` skips saving when the caller has already saved or replaced the disks.
 async function start(discard = false) {
   if (!discard) await media.flushDisks();
+  media.clearPending();
   const now = new Date();
   const mac = kernel && net.configured ? localMac() : null;
   const res = await emu.start({
