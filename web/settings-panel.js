@@ -3,7 +3,7 @@
 import { tr } from './i18n.js';
 import { el, button, confirmButton, note, closePanel } from './ui.js';
 
-const PRESETS = [
+export const PRESETS = [
   { id: 'auto', label: () => tr('自動（ソフト既定）'), cpu: 0, clock: 0, ram: 0, ipl: 'auto' },
   { id: 'x68000', label: () => 'X68000 (10 MHz / 4 MB)', cpu: 68000, clock: 10, ram: 4, ipl: 'ipl10' },
   { id: 'x68000-xvi', label: () => 'X68000 XVI (16 MHz / 12 MB)', cpu: 68000, clock: 16, ram: 12, ipl: 'ipl10' },

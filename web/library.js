@@ -37,7 +37,7 @@ export async function loadGames() {
       ipl30 = resolve(data.ipl30, url);
       const list = data.items ?? data.games ?? [];
       // `disk` is one path, or a list of paths or { file, label }; `kernel` is an ELF kernel path.
-      games = list.filter((g) => g.id && (g.disk || g.kernel || g.hdd?.fromZip || g.scsi?.builder)).map((g) => localized({
+      games = list.filter((g) => g.id && (g.disk || g.kernel || g.hdd?.fromZip || g.hdd?.fromExe || g.scsi?.builder)).map((g) => localized({
         ...g, id: String(g.id), title: String(g.title || g.id), cover: resolve(g.cover, url),
         ipl: resolve(g.ipl, url),
         kernel: resolve(g.kernel, url),
@@ -46,7 +46,7 @@ export async function loadGames() {
           : g.scsi
             ? { ...g.scsi, driver: resolve(g.scsi.driver, url), exe: resolve(g.scsi.exe, url), wad: resolve(g.scsi.wad, url) }
             : null,
-        hdd: g.hdd ? { ...g.hdd, fromZip: resolve(g.hdd.fromZip, url), baseDisk: resolve(g.hdd.baseDisk, url) } : null,
+        hdd: g.hdd ? { ...g.hdd, fromZip: resolve(g.hdd.fromZip, url), fromExe: resolve(g.hdd.fromExe, url), baseDisk: resolve(g.hdd.baseDisk, url) } : null,
         disks: g.disk ? [g.disk].flat().map((d) => localized({ en: d.en, label: d.label, url: resolve(d.file ?? d, url) }, 'label')) : [],
       }, 'title', 'genre', 'note'));
       if (!ipl30) ipl30 = games.find((g) => g.ipl && g.ipl !== ipl)?.ipl ?? null;
@@ -66,7 +66,7 @@ export function showLibrary(savedKeys, launch) {
       img.onerror = () => img.remove();
       cover.append(img);
     }
-    return el('button', { type: 'button', className: 'game', 'data-game': g.id, onclick: () => launch(g) },
+    const launchBtn = el('button', { type: 'button', className: 'game-btn', onclick: () => launch(g) },
       cover,
       el('div', { className: 'info' },
         el('strong', {}, g.title),
@@ -74,6 +74,13 @@ export function showLibrary(savedKeys, launch) {
           g.genre && el('span', { className: 'tag' }, g.genre),
           hasSave(g.id) && el('span', { className: 'tag saved' }, tr('セーブあり'))),
         g.note && el('span', { className: 'note' }, g.note)));
+    const srcLink = g.source ? el('a', {
+      className: 'game-src',
+      href: g.source,
+      target: '_blank',
+      rel: 'noopener noreferrer',
+    }, `${g.author ? `${g.author} ` : ''}↗`) : null;
+    return el('div', { className: 'game', 'data-game': g.id }, launchBtn, srcLink);
   }));
   $('library').hidden = false;
 }

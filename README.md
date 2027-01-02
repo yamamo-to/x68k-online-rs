@@ -77,7 +77,36 @@ IPL ROM 1.0 とこれらのディスクは、シャープ株式会社などが�
 - 「早送り」で、いつでも実行を速められます。早送りの間は音が止まります。
 - 画面比率（4:3、元の比率、画面に合わせる）と全画面表示を選べます。
 - 画面下の「English」で英語表示に切り替えられます。URL に `?lang=en` や `?lang=ja` を付けても指定できます。
-- 「ヘルプ」で、ファイルの入手先、操作、出典と利用条件を確認できます。
+- 「設定」画面では Hyper-V 風の 2 ペイン UI でマシン構成（CPU・クロック・メモリ・IPL ROM）、FDD / SASI / SCSI ディスク、入力・表示・言語、ライセンスをまとめて管理できます。
+
+## URL パラメータで直接起動する
+
+URL クエリパラメータを使って、任意の `.X` 実行ファイルやディスクイメージ、マシン構成を指定して直接起動できます（外部 URL の場合は CORS が許可されているサーバーである必要があります）。
+
+| パラメータ | 内容 | 指定例 |
+| --- | --- | --- |
+| `run` | 同梱ソフト ID を起動 | `?run=sx-window`, `?run=freedoom` |
+| `exe` | `.X` 実行ファイルを Human68k 3.02 HDD に配置して自動起動 | `?exe=https://raw.githubusercontent.com/.../demo01.x` |
+| `fd0`, `fd1` | FDD 0 / FDD 1 に挿入するディスク（`.xdf/.dim/.d88/.zip/.lzh`） | `?fd0=disk1.xdf&fd1=disk2.xdf` |
+| `hd0`〜`hd7` | SASI HDD（`.hdf/.zip/.lzh`）を各スロットに接続 | `?hd0=os.hdf&hd1=data.hdf` |
+| `sc0`〜`sc6` | SCSI ディスク（`.hds/.zip/.lzh`）を各 ID に接続 | `?sc0=scsi.hds` |
+| `preset` | マシンプリセット（そのセッション限り有効） | `x68000`, `x68000-xvi`, `x68000-fast`, `x68030`, `x68030-fast`, `x68040` |
+| `cpu` | CPU を個別指定 | `68000`, `68030`, `68040` |
+| `clock` | クロック周波数（MHz） | `10`, `16`, `25`, `50` |
+| `ram` | メモリ容量（MB） | `2`, `4`, `6`, `8`, `12`, `28`, `44` |
+| `ipl` | IPL ROM | `ipl10`, `ipl30` |
+| `mouse` | マウスモード | `off`, `on`, `pad` |
+| `lang` | 表示言語 | `en`, `ja` |
+
+### URL 起動の例
+
+```text
+# GitHub 上の .X 実行ファイルを Human68k 3.02 上でそのまま起動
+https://yamamo-to.github.io/x68k-online-rs/?exe=https://raw.githubusercontent.com/Ryuji-Murata-1231/X68000-TEST-DEMO01/main/dist/demo01.x&preset=x68000
+
+# XDF イメージを FDD 0 に挿入して X68000 XVI (16MHz / 12MB) で起動
+https://yamamo-to.github.io/x68k-online-rs/?fd0=https://raw.githubusercontent.com/renatus-novus-x/wdrfrace/main/dist/wdrfrace.xdf&preset=x68000-xvi
+```
 
 ## 対応範囲
 

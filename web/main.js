@@ -9,10 +9,11 @@ import { DISK_EXT, HDD_EXT, HDS_EXT, ROM_EXT, isArchive, unpack, gunzip, byName 
 import { games, ipl as listedIpl, ipl30 as listedIpl30, loadGames, showLibrary } from './library.js';
 import { openStates } from './states.js';
 import { registerBuiltHdd } from './hdd.js';
-import { buildSxWindowHdd, buildLinuxHdd, buildXcHdd } from './sasi-build.js';
+import { buildSxWindowHdd, buildLinuxHdd, buildXcHdd, buildExeHdd } from './sasi-build.js';
 import { buildDoomScsi, patchFloppyAutoexec } from './scsi-build.js';
 import { openFileExchange } from './file-panel.js';
 import { openSettingsPanel } from './disk-panel.js';
+import { PRESETS } from './settings-panel.js';
 import { createHud } from './hud.js';
 import { createInput } from './input.js';
 import { createRoms } from './rom.js';
@@ -140,7 +141,11 @@ function refreshSetup() {
 function syncUrl(g) {
   document.title = g ? `${g.title} - x68k-online-rs` : 'x68k-online-rs';
   const url = new URL(location.href);
-  url.searchParams.delete('game');
+  for (const k of ['game', 'exe', 'fd0', 'fd1', 'preset', 'cpu', 'clock', 'ram', 'ipl', 'mouse']) {
+    url.searchParams.delete(k);
+  }
+  for (let i = 0; i < 8; i++) url.searchParams.delete(`hd${i}`);
+  for (let i = 0; i < 7; i++) url.searchParams.delete(`sc${i}`);
   if (g) url.searchParams.set('run', g.id);
   else url.searchParams.delete('run');
   history.replaceState(null, '', url);
@@ -292,7 +297,18 @@ async function launch(g) {
             bytes: buildLinuxHdd(base.bytes, linuxFiles),
           });
         })()
-        : null;
+        : g.hdd?.fromExe
+          ? await (async () => {
+            const [baseRaw, exeRaw] = await Promise.all([fetchBytes(g.hdd.baseDisk), fetchBytes(g.hdd.fromExe)]);
+            const [base] = await unpack(baseRaw, DISK_EXT);
+            const exeName = g.hdd.exeName || decodeURIComponent(new URL(g.hdd.fromExe).pathname.split('/').pop()).toUpperCase();
+            return registerBuiltHdd(media.hdds, {
+              key: `hdd:game:${g.id}`,
+              name: g.hdd.name || `${g.id}.hdf`,
+              bytes: buildExeHdd(base.bytes, exeName, exeRaw),
+            });
+          })()
+          : null;
     const builtScsi = nextScsiBytes
       ? await registerBuiltHdd(media.scsis, {
         key: `scsi:game:${g.id}`,
@@ -312,7 +328,7 @@ async function launch(g) {
     media.mountedScsi.fill(null);
     attachedScsi.forEach((h, i) => { if (h && i < media.mountedScsi.length) media.mountedScsi[i] = h; });
     media.showHdd();
-    const bootHdd = !!((g.hdd?.fromDisks || g.hdd?.fromZip) && attached.length);
+    const bootHdd = !!((g.hdd?.fromDisks || g.hdd?.fromZip || g.hdd?.fromExe) && attached.length);
     for (const d of [0, 1]) { media.disks[d] = bootHdd ? null : (media.set[d] ?? null); media.showDrive(d); }
     await media.loadBlanks();
     hideLibrary();
@@ -779,6 +795,103 @@ addEventListener('drop', async (e) => {
 addEventListener('pagehide', () => { if (!clearing) media.flushDisks(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && !clearing) media.flushDisks(); });
 
+function safeUrl(raw) {
+  if (!raw) return null;
+  try {
+    const u = new URL(raw, location.href);
+    return (u.protocol === 'http:' || u.protocol === 'https:') ? u.href : null;
+  } catch { return null; }
+}
+
+function applyUrlMachineParams(params) {
+  const presetId = params.get('preset');
+  if (presetId) {
+    const p = PRESETS.find((x) => x.id === presetId.toLowerCase());
+    if (p) { hwCpu = p.cpu; hwClock = p.clock; hwRam = p.ram; hwIpl = p.ipl; }
+  }
+  const cpu = Number(params.get('cpu'));
+  if ([68000, 68030, 68040].includes(cpu)) hwCpu = cpu;
+  const clock = Number(params.get('clock'));
+  if ([10, 16, 25, 50].includes(clock)) hwClock = clock;
+  const ram = Number(params.get('ram'));
+  if ([2, 4, 6, 8, 12, 28, 44].includes(ram)) hwRam = ram;
+  const ipl = params.get('ipl');
+  if (ipl && ['auto', 'ipl10', 'ipl30'].includes(ipl.toLowerCase())) hwIpl = ipl.toLowerCase();
+  const mouse = params.get('mouse');
+  if (mouse && ['off', 'on', 'pad'].includes(mouse.toLowerCase())) input.setMouse(mouse.toLowerCase());
+}
+
+function hasUrlMediaParams(params) {
+  if (params.has('exe') || params.has('fd0') || params.has('fd1')) return true;
+  for (let i = 0; i < 8; i++) if (params.has(`hd${i}`)) return true;
+  for (let i = 0; i < 7; i++) if (params.has(`sc${i}`)) return true;
+  return false;
+}
+
+async function launchFromUrl(params) {
+  applyUrlMachineParams(params);
+  media.mounted.fill(null);
+  media.mountedScsi.fill(null);
+  media.set = [];
+  for (const d of [0, 1]) { media.disks[d] = null; media.showDrive(d); }
+  setGame(null);
+  kernel = null;
+  gameIpl = null;
+
+  const exeUrl = safeUrl(params.get('exe'));
+  if (exeUrl) {
+    const humanGame = games.find((g) => g.id === 'human68k');
+    const baseUrl = humanGame?.disks?.[0]?.url ?? (config.media ? new URL('sharp/HUMN302I.LZH', new URL(config.media, location.href)).href : null);
+    if (!baseUrl) throw new Error('Human68k base disk not available');
+    const [baseRaw, exeRaw] = await Promise.all([fetchBytes(baseUrl), fetchBytes(exeUrl)]);
+    const [base] = await unpack(baseRaw, DISK_EXT);
+    const rawName = decodeURIComponent(new URL(exeUrl).pathname.split('/').pop() || 'APP.X');
+    const exeName = /\.x$/i.test(rawName) ? rawName.toUpperCase() : 'APP.X';
+    const h = await registerBuiltHdd(media.hdds, {
+      key: `hdd:url:${exeUrl}`,
+      name: `${exeName.replace(/\.X$/i, '').toLowerCase()}.hdf`,
+      bytes: buildExeHdd(base.bytes, exeName, exeRaw),
+    });
+    media.mounted[0] = h;
+  }
+
+  for (const d of [0, 1]) {
+    const u = safeUrl(params.get(`fd${d}`));
+    if (!u) continue;
+    const name = decodeURIComponent(new URL(u).pathname.split('/').pop() || `fd${d}.xdf`);
+    const expanded = await media.expand([{ name, bytes: await fetchBytes(u) }], DISK_EXT);
+    const found = expanded.find((f) => f.bytes);
+    if (found && await media.supported(found.bytes)) {
+      const disk = await media.makeDisk(found, 'url');
+      media.set.push(disk);
+      media.disks[d] = disk;
+      media.showDrive(d);
+    }
+  }
+
+  for (let slot = 0; slot < 8; slot++) {
+    const u = safeUrl(params.get(`hd${slot}`));
+    if (!u) continue;
+    const name = decodeURIComponent(new URL(u).pathname.split('/').pop() || `hd${slot}.hdf`);
+    const expanded = await media.expand([{ name, bytes: await fetchBytes(u) }], HDD_EXT);
+    const found = expanded.find(media.isHdd);
+    if (found) media.mounted[slot] = await media.addHdd(found);
+  }
+
+  for (let id = 0; id < 7; id++) {
+    const u = safeUrl(params.get(`sc${id}`));
+    if (!u) continue;
+    const name = decodeURIComponent(new URL(u).pathname.split('/').pop() || `sc${id}.hds`);
+    const expanded = await media.expand([{ name, bytes: await fetchBytes(u) }], HDS_EXT);
+    const found = expanded.find(media.isScsi);
+    if (found) media.mountedScsi[id] = await media.addScsi(found);
+  }
+
+  media.showHdd();
+  hideLibrary();
+  await start(true);
+}
+
 // ---- Boot ----
 
 try {
@@ -797,14 +910,18 @@ try {
   if (config.bundled) await listing;
   await roms.loadInitial(config, listedIpl, listing);
   const cli = await fetch('cli.json').then((r) => r.ok ? r.json() : null).catch(() => null);
+  const params = new URLSearchParams(location.search);
   if (cli?.files?.length) {
     const files = await Promise.all(cli.files.map(async (f) => new File([await fetchBytes(f.url)], f.name)));
     await openFiles(0, files);
     hideLibrary();
     if (roms.canStart() && (media.disks[0] || media.hasHdd())) start();
+  } else if (hasUrlMediaParams(params) && roms.canStart()) {
+    if (games.length) $('open-library').disabled = false;
+    await launchFromUrl(params);
   } else if (games.length) {
     $('open-library').disabled = false;
-    const params = new URLSearchParams(location.search);
+    applyUrlMachineParams(params);
     const wanted = games.find((g) => g.id === (params.get('run') ?? params.get('game')));
     if (wanted && roms.canStart()) await launch(wanted);
     // With a home page, arriving without a game is for opening one's own disks.
