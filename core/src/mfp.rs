@@ -126,7 +126,7 @@ impl Mfp {
                 self.last_key
             }
             RSR => {
-                if self.keys.is_empty() {
+                if self.key_pending {
                     self.regs[reg] | 0x80
                 } else {
                     self.regs[reg] & 0x7f

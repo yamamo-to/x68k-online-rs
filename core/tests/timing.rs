@@ -327,6 +327,28 @@ fn keyboard_delivers_three_codes_per_frame() {
 }
 
 #[test]
+fn keyboard_rsr_buffer_full_stays_set_with_queued_keys() {
+    let mut m = machine();
+    // Queue multiple keys as happens during fast typing.
+    m.key(0x18, true); // 'i'
+    m.key(0x21, true); // 'f'
+    assert_eq!(m.bus.mfp.read(0xe8802b, 0) & 0x80, 0, "BF clear before UDR load");
+
+    m.bus.mfp.keyboard_int(&mut m.bus.irq);
+    assert_ne!(
+        m.bus.mfp.read(0xe8802b, 0) & 0x80,
+        0,
+        "BF must be set while key is in UDR even when more keys remain queued"
+    );
+    assert_eq!(m.bus.mfp.read(0xe8802f, 0), 0x18);
+    assert_eq!(m.bus.mfp.read(0xe8802b, 0) & 0x80, 0, "BF cleared after UDR read");
+
+    m.bus.mfp.keyboard_int(&mut m.bus.irq);
+    assert_ne!(m.bus.mfp.read(0xe8802b, 0) & 0x80, 0);
+    assert_eq!(m.bus.mfp.read(0xe8802f, 0), 0x21);
+}
+
+#[test]
 fn disk_becomes_ready_after_three_frames() {
     let mut m = machine();
     m.bus.wr8(0xe9c001, 0x02);
